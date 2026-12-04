@@ -21,6 +21,7 @@
 import { useEffect, useState } from 'react';
 import { useCampo } from '../campo';
 import type { ComandoNaFila, PendenciaDeAtencao } from '../fila';
+import { RASCUNHO_DE_OS_REVOGADA } from '../sincronizacao';
 
 const QUANDO = new Intl.DateTimeFormat('pt-BR', {
   day: '2-digit',
@@ -267,20 +268,25 @@ export function AtencaoPage() {
                     fecha a pendência e DEIXA o resto parado, porque quem decidiu
                     que não vale mais não quer que o resto siga sozinho.
                   */}
-                  <button
-                    type="button"
-                    onClick={() => void resolverAtencao(p.id, { desbloquear: true })}
-                    className="min-h-12 rounded-control border border-border-subtle bg-surface px-3 text-sm font-medium text-text"
-                  >
-                    Tentar de novo agora
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void resolverAtencao(p.id, { desbloquear: false })}
-                    className="min-h-12 rounded-control px-3 text-sm text-muted"
-                  >
-                    Já resolvi de outro jeito
-                  </button>
+                  {/* Rascunho de OS que saiu do aparelho não é comando: não há o que reenviar. */}
+                  {p.codigo !== RASCUNHO_DE_OS_REVOGADA && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void resolverAtencao(p.id, { desbloquear: true })}
+                        className="min-h-12 rounded-control border border-border-subtle bg-surface px-3 text-sm font-medium text-text"
+                      >
+                        Tentar de novo agora
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void resolverAtencao(p.id, { desbloquear: false })}
+                        className="min-h-12 rounded-control px-3 text-sm text-muted"
+                      >
+                        Já resolvi de outro jeito
+                      </button>
+                    </>
+                  )}
 
                   {/*
                     O DESCARTE PEDE CONFIRMAÇÃO, e a confirmação diz o que se

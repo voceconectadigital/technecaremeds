@@ -8,7 +8,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { armazenamentoEmMemoria, type ArmazenamentoOffline } from '../armazenamento';
 import { FilaDeSaida, type ComandoNaFila, type PendenciaDeAtencao } from '../fila';
-import { ErroDeSessaoExpirada, Sincronizacao, mensagemParaATela, type PacoteDoDia } from '../sincronizacao';
+import {
+  ErroDeSessaoExpirada,
+  RASCUNHO_DE_OS_REVOGADA,
+  Sincronizacao,
+  mensagemParaATela,
+  type PacoteDoDia,
+} from '../sincronizacao';
 
 function pacote(over: Partial<PacoteDoDia> = {}): PacoteDoDia {
   return {
@@ -293,9 +299,29 @@ describe('SYNC-003 · o incremental sobrepõe, o completo substitui', () => {
     expect(await ids()).toEqual(['os-2']);
     const naFila = await semSinal.listar();
     expect(naFila.map((c) => c.agregado)).toEqual(['work_order:os-1']);
-    expect(await base.colecao<{ valor: string }>('rascunhos').ler('os:os-1:diagnostico')).toEqual({
-      valor: 'filtro saturado',
+    // O rascunho não fica órfão: vai para a Atenção, inteiro, e sai dos rascunhos.
+    const atencao = await semSinal.listarAtencao();
+    expect(atencao).toHaveLength(1);
+    expect(atencao[0]).toMatchObject({
+      id: 'rascunho:os-1',
+      agregado: 'work_order:os-1',
+      codigo: RASCUNHO_DE_OS_REVOGADA,
+      corpo: { Diagnóstico: 'filtro saturado' },
     });
+    expect(await base.colecao('rascunhos').ler('os:os-1:diagnostico')).toBeUndefined();
+  });
+
+  it('OS revogada sem texto digitado: nenhuma pendência; rascunho vazio sai junto', async () => {
+    await sincronizacao(async () => pacote()).rodar();
+    await base.colecao<{ valor: string }>('rascunhos').gravar('os:os-1:parecer', { valor: '   ' });
+    await base.colecao<{ valor: string }>('rascunhos').gravar('os:os-2:parecer', { valor: 'fica' });
+    await sincronizacao(async () =>
+      pacote({ incremental: true, work_orders: [], work_order_ids: ['os-2'] })
+    ).rodar();
+    expect(await fila.listarAtencao()).toHaveLength(0);
+    expect(await base.colecao('rascunhos').ler('os:os-1:parecer')).toBeUndefined();
+    // A OS que continua não perde o rascunho.
+    expect(await base.colecao('rascunhos').ler('os:os-2:parecer')).toEqual({ valor: 'fica' });
   });
 });
 
