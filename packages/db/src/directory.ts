@@ -7,7 +7,7 @@
  * quem os calcula é o gatilho da migration 0009, e é por isso que a árvore
  * continua íntegra mesmo por um caminho de escrita que ainda não existe.
  */
-import { newId, ConflictError, NotFoundError, subtreePrefix } from '@aurora/domain';
+import { newId, ConflictError, NotFoundError, ValidationError, subtreePrefix } from '@aurora/domain';
 import type { TenantSession } from './client';
 
 /* -------------------------------------------------------------------------- */
@@ -416,6 +416,85 @@ export async function addTeamMember(
       session.context.actorId,
     ]
   );
+}
+
+/**
+ * Edita nome, código e situação da equipe (BL-017). Só os campos presentes
+ * mudam. Desativar NÃO tira a equipe das OS que já tem: quem coordena troca a
+ * equipe dessas OS; a inativa só deixa de ser oferecida para OS nova
+ * (`setWorkOrderTeam`). Nome repetido na organização volta 409 (índice único).
+ */
+export async function updateTeam(
+  session: TenantSession,
+  teamId: string,
+  patch: { name?: string; code?: string | null; status?: 'active' | 'inactive' }
+): Promise<{ id: string; status: string }> {
+  const [linha] = await session.query<{ id: string; status: string }>(
+    `UPDATE aurora.teams
+        SET name       = COALESCE($2, name),
+            code       = CASE WHEN $3::boolean THEN $4 ELSE code END,
+            status     = COALESCE($5::aurora.directory_status, status),
+            updated_by = $6
+      WHERE id = $1 AND deleted_at IS NULL
+      RETURNING id, status::text`,
+    [
+      teamId,
+      patch.name ?? null,
+      patch.code !== undefined,
+      patch.code ?? null,
+      patch.status ?? null,
+      session.context.actorId,
+    ]
+  );
+  if (!linha) throw new NotFoundError('Equipe', teamId);
+  return linha;
+}
+
+/**
+ * Inclui (ou muda a função de) um integrante, pela tela de equipes.
+ *
+ * Só vínculo de EQUIPE INTERNA e ativo (ou convidado): quem entra pelo portal
+ * é do cliente e não executa OS, e o vínculo removido ou bloqueado não volta
+ * por aqui. O vínculo de outra organização não aparece (RLS) e cai no 404.
+ */
+export async function putTeamMember(
+  session: TenantSession,
+  teamId: string,
+  membershipId: string,
+  roleInTeam: 'lead' | 'member'
+): Promise<void> {
+  const [equipe] = await session.query(`SELECT 1 FROM aurora.teams WHERE id = $1 AND deleted_at IS NULL`, [
+    teamId,
+  ]);
+  if (!equipe) throw new NotFoundError('Equipe', teamId);
+  const [vinculo] = await session.query<{ seat_type: string; status: string }>(
+    `SELECT seat_type::text, status::text FROM aurora.memberships WHERE id = $1`,
+    [membershipId]
+  );
+  if (!vinculo) throw new NotFoundError('Pessoa', membershipId);
+  if (vinculo.seat_type !== 'staff' || !['active', 'invited'].includes(vinculo.status)) {
+    throw new ValidationError('só pessoa da equipe interna, ativa ou convidada, entra numa equipe', {
+      field: 'membership_id',
+    });
+  }
+  await addTeamMember(session, teamId, membershipId, { roleInTeam });
+}
+
+/**
+ * Retira o integrante. É a revogação: a partir daqui a pessoa não executa as
+ * OS da equipe (`assertCanExecuteWorkOrder`) e, na próxima sincronização, elas
+ * saem do aparelho dela (`work_order_ids` do pacote do dia).
+ */
+export async function removeTeamMember(
+  session: TenantSession,
+  teamId: string,
+  membershipId: string
+): Promise<void> {
+  const linhas = await session.query(
+    `DELETE FROM aurora.team_members WHERE team_id = $1 AND membership_id = $2 RETURNING team_id`,
+    [teamId, membershipId]
+  );
+  if (linhas.length === 0) throw new NotFoundError('Integrante da equipe', membershipId);
 }
 
 /**

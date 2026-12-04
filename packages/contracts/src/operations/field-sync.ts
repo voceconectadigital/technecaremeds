@@ -233,6 +233,13 @@ export const fieldSync = defineOperation({
     stock: z.array(FieldStockBalance),
     open_timers: z.array(FieldOpenTimer),
     /**
+     * TODAS as OS vigentes da pessoa, mesmo no incremental. O incremental traz o
+     * que mudou e continua no escopo; a OS que saiu (outra equipe, pessoa fora
+     * da equipe, reatribuída, encerrada) só aparece pela ausência aqui, e o
+     * aparelho a apaga. Opcional para o aparelho: servidor anterior não manda.
+     */
+    work_order_ids: z.array(Uuid),
+    /**
      * As contagens existem para a tela DIZER o que baixou.
      *
      * "Sincronizado" sozinho não distingue um pacote cheio de um pacote vazio

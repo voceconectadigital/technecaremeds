@@ -48,6 +48,11 @@ export interface PacoteDoDia {
    * não manda, e aí a coleção local não é tocada.
    */
   open_timers?: { id: string; work_order_id: string; started_at: string }[];
+  /**
+   * Todas as OS vigentes da pessoa, mesmo no incremental (PF-14). Opcional: um
+   * servidor anterior não manda, e aí nada é apagado — como antes.
+   */
+  work_order_ids?: string[];
   counts: Record<string, number>;
 }
 
@@ -262,6 +267,25 @@ export class Sincronizacao {
       if (!pacote.incremental || d.sempreInteiro) await colecao.limpar();
       for (const linha of linhas) await colecao.gravar(d.chave(linha), linha);
       baixados[d.colecao] = linhas.length;
+    }
+
+    /*
+     * A OS QUE DEIXOU DE SER DESTA PESSOA SAI DO APARELHO.
+     *
+     * O incremental só traz o que mudou e continua no escopo. Trocar a equipe
+     * da OS, tirar a pessoa da equipe, reatribuir ou cancelar não trazia nada,
+     * e a OS ficava na tela para sempre, com cada ação voltando 403. A lista
+     * de vigentes vem inteira; o que não está nela é apagado. A fila, os
+     * rascunhos e a atenção não são tocados: trabalho já feito sobe e, se for
+     * recusado, aparece na atenção com o motivo.
+     */
+    if (pacote.incremental && Array.isArray(pacote.work_order_ids)) {
+      const vigentes = new Set(pacote.work_order_ids);
+      const ordens = this.base.colecao<{ id?: unknown }>('ordens');
+      for (const o of await ordens.todos()) {
+        const id = String(o.id);
+        if (!vigentes.has(id)) await ordens.apagar(id);
+      }
     }
 
     /*

@@ -160,6 +160,9 @@ const NegociosPage = preguicosa(() =>
 const MetasPage = preguicosa(() =>
   import('../features/configuracoes/metas').then((m) => ({ default: m.MetasPage }))
 );
+const EquipesPage = preguicosa(() =>
+  import('../features/configuracoes/equipes').then((m) => ({ default: m.EquipesPage }))
+);
 const LogomarcasPage = preguicosa(() =>
   import('../features/configuracoes/logomarcas').then((m) => ({ default: m.LogomarcasPage }))
 );
@@ -351,6 +354,7 @@ export const routeTree = raiz.addChildren([
   rotaProtegida('/configuracoes/negocios', NegociosPage),
   rotaProtegida('/configuracoes/metas', MetasPage),
   rotaProtegida('/configuracoes/logomarcas', LogomarcasPage),
+  rotaProtegida('/configuracoes/equipes', EquipesPage),
   rotaProtegida('/tarefas', TarefasPage),
   // O gerador de relatório na página própria (REL-03): o mesmo diálogo do Painel.
   rotaProtegida('/relatorios', RelatoriosPage),

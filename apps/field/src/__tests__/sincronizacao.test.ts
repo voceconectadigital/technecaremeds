@@ -186,6 +186,37 @@ describe('SYNC-003 · o incremental sobrepõe, o completo substitui', () => {
     const ordens = await base.colecao<{ id: string }>('ordens').todos();
     expect(ordens.map((o) => o.id)).toEqual(['os-2']);
   });
+
+  it('o incremental apaga a OS que saiu do escopo (equipe trocada, acesso revogado) e mantém a fila', async () => {
+    /*
+     * PF-14: trocar a equipe da OS ou tirar a pessoa da equipe não faz a OS
+     * "mudar" para ela — a OS só deixa de vir. Sem a lista de vigentes, o
+     * incremental nunca a apagava.
+     */
+    await sincronizacao(async () => pacote()).rodar();
+    await fila.enfileirar({
+      agregado: 'work_order:os-1',
+      metodo: 'POST',
+      caminho: '/v1/x',
+      corpo: {},
+      rotulo: 'Comentar',
+    });
+
+    await sincronizacao(async () =>
+      pacote({ incremental: true, work_orders: [{ id: 'os-3' }], work_order_ids: ['os-2', 'os-3'] })
+    ).rodar();
+
+    const ordens = await base.colecao<{ id: string }>('ordens').todos();
+    expect(ordens.map((o) => o.id).sort()).toEqual(['os-2', 'os-3']);
+    // O trabalho feito na OS revogada subiu; a recusa, se houver, vai para a atenção.
+    expect(enviados.map((c) => c.agregado)).toEqual(['work_order:os-1']);
+  });
+
+  it('servidor anterior, sem a lista de vigentes: o incremental não apaga nada', async () => {
+    await sincronizacao(async () => pacote()).rodar();
+    await sincronizacao(async () => pacote({ incremental: true, work_orders: [] })).rodar();
+    expect(await base.colecao('ordens').todos()).toHaveLength(2);
+  });
 });
 
 describe('SYNC-004 · a marca do dia', () => {

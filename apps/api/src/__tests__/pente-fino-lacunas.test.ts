@@ -44,6 +44,10 @@ let almoxTecnico: { mem: string; email: string };
 let coord: { mem: string; email: string };
 let coordDeFora: { mem: string; email: string };
 let tecDeFora: { mem: string; email: string };
+let almoxDeFora: { mem: string; email: string };
+let metroDeFora: { mem: string; email: string };
+let metroB: { mem: string; email: string };
+let gestor: { mem: string; email: string };
 let equipe = '';
 let equipeB = '';
 let central = '';
@@ -97,6 +101,10 @@ beforeAll(async () => {
   );
   coordDeFora = await criarPessoa(t, A, 'coord.fora', 'coordinator', { customerIds: [outroCliente] });
   tecDeFora = await criarPessoa(t, A, 'tec.fora', 'technician', { customerIds: [outroCliente] });
+  almoxDeFora = await criarPessoa(t, A, 'almox.fora', 'storekeeper', { customerIds: [outroCliente] });
+  metroDeFora = await criarPessoa(t, A, 'metro.fora', 'metrologist', { customerIds: [outroCliente] });
+  metroB = await criarPessoa(t, B, 'metro.b', 'metrologist');
+  gestor = await criarPessoa(t, A, 'gestor.manutencao', 'maintenance_manager');
 
   await withTenant(t.db, ctxSistema(A.org), async (s) => {
     // Almoxarife que TAMBÉM é técnico: as permissões se somam.
@@ -339,5 +347,188 @@ describe('pacote do dia · OS da equipe (PF-14)', () => {
     // Quem não é da equipe nem responsável, não recebe.
     const outro = await http.get('/v1/field/sync').set(auth(tecB.email));
     expect(outro.body.work_orders.map((o: { id: string }) => o.id)).not.toContain(os);
+  });
+});
+
+/* ------------------------------------------------------------------------ */
+
+describe('gestão de equipes (BL-017): criar, editar, ativar e desativar, compor', () => {
+  const criar = (email: string, corpo: Record<string, unknown>) =>
+    http.post('/v1/teams').set(auth(email)).send(corpo);
+  const editar = (email: string, id: string, corpo: Record<string, unknown>) =>
+    http.patch(`/v1/teams/${id}`).set(auth(email)).send(corpo);
+  const incluir = (email: string, id: string, mem: string, role_in_team = 'member') =>
+    http.put(`/v1/teams/${id}/members/${mem}`).set(auth(email)).send({ role_in_team });
+  const retirar = (email: string, id: string, mem: string) =>
+    http.delete(`/v1/teams/${id}/members/${mem}`).set(auth(email));
+
+  it('sem team.manage (coordenador, técnico): 403; administrador e gestor de manutenção criam', async () => {
+    expect((await criar(coord.email, { name: 'Equipe do coordenador' })).status).toBe(403);
+    expect((await criar(tecA.email, { name: 'Equipe do técnico' })).status).toBe(403);
+
+    const r = await criar(A.email, { name: 'Equipe Centro Cirúrgico', code: 'CC' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const g = await criar(gestor.email, { name: 'Equipe Imagem' });
+    expect(g.status, JSON.stringify(g.body)).toBe(201);
+
+    const lista = await http.get('/v1/teams').set(auth(A.email));
+    const nova = lista.body.items.find((e: { id: string }) => e.id === r.body.id);
+    expect(nova).toMatchObject({
+      name: 'Equipe Centro Cirúrgico',
+      code: 'CC',
+      status: 'active',
+      members: [],
+    });
+  });
+
+  it('nome repetido (sem diferenciar maiúsculas) volta 409; corpo inválido, 422', async () => {
+    expect((await criar(A.email, { name: 'Equipe Repetida' })).status).toBe(201);
+    expect((await criar(A.email, { name: '  equipe repetida ' })).status).toBe(409);
+    expect((await criar(A.email, { name: 'X' })).status).toBe(422);
+    expect((await criar(A.email, { name: 'Equipe Extra', cobertura: 'tudo' })).status).toBe(422);
+  });
+
+  it('renomear, desativar e reativar: a inativa não recebe OS nova; a OS que já tinha continua com ela', async () => {
+    const { body } = await criar(A.email, { name: 'Equipe Rotativa' });
+    const id = body.id as string;
+    const comEquipe = await novaOs('Equipe: desativada depois');
+    expect((await definirEquipe(coord.email, comEquipe, { team_id: id })).status).toBe(200);
+
+    const r = await editar(A.email, id, { name: 'Equipe Rotativa Noturna', code: 'RN', status: 'inactive' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toEqual({ id, status: 'inactive' });
+
+    const os = await novaOs('Equipe: inativa recusada');
+    expect((await definirEquipe(coord.email, os, { team_id: id })).status).toBe(422);
+    const [antiga] = await t.raw(`SELECT team_id FROM aurora.work_orders WHERE id = $1`, [comEquipe]);
+    expect(antiga!.team_id).toBe(id);
+
+    expect((await editar(A.email, id, { status: 'active' })).status).toBe(200);
+    expect((await definirEquipe(coord.email, os, { team_id: id })).status).toBe(200);
+
+    // Limpar o código com null; o nome fica.
+    expect((await editar(A.email, id, { code: null })).status).toBe(200);
+    const [linha] = await t.raw(`SELECT name, code FROM aurora.teams WHERE id = $1`, [id]);
+    expect(linha).toMatchObject({ name: 'Equipe Rotativa Noturna', code: null });
+  });
+
+  it('editar sem permissão é 403; equipe de outra organização é 404', async () => {
+    expect((await editar(coord.email, equipe, { status: 'inactive' })).status).toBe(403);
+    expect((await editar(A.email, equipeB, { status: 'inactive' })).status).toBe(404);
+    expect((await incluir(A.email, equipeB, tecA.mem)).status).toBe(404);
+    const [b] = await t.raw(`SELECT status::text AS status FROM aurora.teams WHERE id = $1`, [equipeB]);
+    expect(b!.status).toBe('active');
+  });
+
+  it('só pessoa da equipe interna entra: portal é 422, vínculo de outra organização é 404', async () => {
+    const { body } = await criar(A.email, { name: 'Equipe Composição' });
+    const portal = await criarPessoa(t, A, 'portal.equipe', 'requester', { seatType: 'portal' });
+    expect((await incluir(A.email, body.id, portal.mem)).status).toBe(422);
+    expect((await incluir(A.email, body.id, metroB.mem)).status).toBe(404);
+    expect((await incluir(A.email, body.id, tecB.mem, 'chefe')).status).toBe(422);
+    expect((await incluir(A.email, body.id, tecB.mem, 'lead')).status).toBe(200);
+    // Repetir só muda a função (idempotente).
+    expect((await incluir(A.email, body.id, tecB.mem, 'member')).status).toBe(200);
+    const membros = await t.raw(`SELECT role_in_team FROM aurora.team_members WHERE team_id = $1`, [body.id]);
+    expect(membros).toEqual([{ role_in_team: 'member' }]);
+  });
+
+  it('incluir dá o direito de executar; retirar o revoga na hora (403) e a OS sai do aparelho na sincronização seguinte', async () => {
+    const { body } = await criar(A.email, { name: 'Equipe Revogação' });
+    const id = body.id as string;
+    const os = await novaOs('Equipe: revogação');
+    expect((await definirEquipe(coord.email, os, { team_id: id })).status).toBe(200);
+
+    // Antes de entrar: não executa nem recebe.
+    expect((await usar(tecB.email, os)).status).toBe(403);
+
+    expect((await incluir(A.email, id, tecB.mem)).status).toBe(200);
+    const completo = await http.get('/v1/field/sync').set(auth(tecB.email));
+    expect(completo.body.work_orders.map((o: { id: string }) => o.id)).toContain(os);
+    expect(completo.body.work_order_ids).toContain(os);
+    expect((await usar(tecB.email, os)).status).toBe(201);
+
+    expect((await retirar(coord.email, id, tecB.mem)).status).toBe(403);
+    expect((await retirar(A.email, id, tecB.mem)).status).toBe(200);
+    expect((await retirar(A.email, id, tecB.mem)).status).toBe(404);
+
+    const r = await usar(tecB.email, os);
+    expect(r.status).toBe(403);
+    expect(r.body.message).toMatch(/não está atribuída a você/);
+
+    const incremental = await http
+      .get('/v1/field/sync')
+      .query({ since: completo.body.synced_at })
+      .set(auth(tecB.email));
+    expect(incremental.status).toBe(200);
+    expect(incremental.body.incremental).toBe(true);
+    expect(incremental.body.work_order_ids).not.toContain(os);
+  });
+});
+
+describe('pacote do dia · a OS que sai do escopo some do aparelho (work_order_ids)', () => {
+  it('trocar a equipe da OS: o incremental do membro antigo não lista mais a OS; o do novo, sim', async () => {
+    const os = await novaOs('Pacote: troca de equipe');
+    expect((await definirEquipe(coord.email, os, { team_id: equipe })).status).toBe(200);
+    const antes = await http.get('/v1/field/sync').set(auth(tecEquipe.email));
+    expect(antes.body.work_order_ids).toContain(os);
+
+    const outra = await withTenant(t.db, ctxSistema(A.org), async (s) => {
+      const id = await createTeam(s, { name: 'Equipe Destino' });
+      await addTeamMember(s, id, tecA.mem);
+      return id;
+    });
+    expect((await definirEquipe(coord.email, os, { team_id: outra })).status).toBe(200);
+
+    const depois = await http
+      .get('/v1/field/sync')
+      .query({ since: antes.body.synced_at })
+      .set(auth(tecEquipe.email));
+    expect(depois.body.work_orders.map((o: { id: string }) => o.id)).not.toContain(os);
+    expect(depois.body.work_order_ids).not.toContain(os);
+
+    const doNovo = await http.get('/v1/field/sync').set(auth(tecA.email));
+    expect(doNovo.body.work_order_ids).toContain(os);
+  });
+
+  it('a lista de vigentes segue o escopo: quem é da equipe e está fora do cliente não a recebe', async () => {
+    const os = await novaOs('Pacote: vigentes no escopo');
+    expect((await definirEquipe(coord.email, os, { team_id: equipe })).status).toBe(200);
+    const deFora = await http.get('/v1/field/sync').set(auth(tecDeFora.email));
+    expect(deFora.body.work_order_ids).not.toContain(os);
+  });
+});
+
+describe('almoxarife e metrologista não contornam organização, cliente nem setor', () => {
+  it('almoxarife restrito a outro cliente: a OS "não existe" (404) e nada sai do estoque', async () => {
+    const os = await novaOs('Escopo: almoxarife de fora');
+    const r = await usar(almoxDeFora.email, os);
+    expect(r.status, JSON.stringify(r.body)).toBe(404);
+    expect(await movimentosDaOs(os)).toBe(0);
+    // O mesmo almoxarife sem restrição lança (controle).
+    expect((await usar(almox.email, os)).status).toBe(201);
+  });
+
+  it('metrologista restrito a outro cliente, ou de outra organização: abrir medição na OS é 404', async () => {
+    const os = await novaOs('Escopo: metrologista de fora');
+    for (const quem of [metroDeFora, metroB]) {
+      const r = await http
+        .post(`/v1/work-orders/${os}/measurement-sessions`)
+        .set(auth(quem.email))
+        .send({ response_id: os, instrument_id: os, measured_on: '2026-12-04' });
+      expect(r.status, `${quem.email}: ${JSON.stringify(r.body)}`).toBe(404);
+    }
+    const [n] = await t.raw(
+      `SELECT count(*)::int AS c FROM aurora.measurement_sessions WHERE work_order_id = $1`,
+      [os]
+    );
+    expect(Number(n!.c)).toBe(0);
+  });
+
+  it('almoxarife de outra organização: a OS é 404', async () => {
+    const almoxB = await criarPessoa(t, B, 'almox.b', 'storekeeper');
+    const os = await novaOs('Escopo: almoxarife de B');
+    expect((await usar(almoxB.email, os)).status).toBe(404);
+    expect(await movimentosDaOs(os)).toBe(0);
   });
 });

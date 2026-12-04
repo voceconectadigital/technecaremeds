@@ -1,12 +1,23 @@
 /**
  * Aurora — equipes e fornecedores (SPEC v0.2 §32 · EPIC-003).
  *
- * Duas listagens de leitura. A escrita de equipe e de fornecedor entra junto
- * com as telas que a usam: expor um POST agora criaria superfície pública sem
- * ninguém do outro lado, e superfície sem uso é superfície sem teste de uso.
+ * A escrita de fornecedor entra junto com a tela que a usar: superfície sem
+ * uso é superfície sem teste de uso. A de equipe entrou com a equipe da OS
+ * (PF-14 · BL-017): a OS recebe equipe e quem é dela executa e recebe a OS no
+ * aparelho, então alguém precisa poder montar a equipe sem mexer no banco.
  */
-import { Controller, Get, Inject, Req } from '@nestjs/common';
-import { withTenant, type Database } from '@aurora/db';
+import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Req } from '@nestjs/common';
+import {
+  createTeam,
+  putTeamMember,
+  removeTeamMember,
+  updateTeam,
+  withTenant,
+  type Database,
+} from '@aurora/db';
+import { teamsCreate, teamsPutMember, teamsUpdate } from '@aurora/contracts';
+import { parseWith } from '../common/contract-validation';
+import { uuidParam } from '../common/params';
 import { RequirePermissions } from '../common/permissions.guard';
 import { DATABASE } from '../common/tokens';
 import type { AuroraRequest } from '../common/context.middleware';
@@ -53,6 +64,58 @@ export class TeamsController {
       )
     );
     return { items };
+  }
+
+  @Post('teams')
+  @RequirePermissions('team.manage')
+  async create(@Req() req: AuroraRequest, @Body() body: unknown): Promise<{ id: string }> {
+    const b = parseWith(teamsCreate.body, body);
+    const id = await withTenant(this.db, req.auroraContext!, (s) =>
+      createTeam(s, { name: b.name, code: b.code ?? null })
+    );
+    return { id };
+  }
+
+  @Patch('teams/:id')
+  @RequirePermissions('team.manage')
+  async update(
+    @Req() req: AuroraRequest,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<{ id: string; status: string }> {
+    const teamId = uuidParam(id, 'id');
+    const b = parseWith(teamsUpdate.body, body);
+    return withTenant(this.db, req.auroraContext!, (s) =>
+      updateTeam(s, teamId, { name: b.name, code: b.code, status: b.status })
+    );
+  }
+
+  @Put('teams/:id/members/:membershipId')
+  @RequirePermissions('team.manage')
+  async putMember(
+    @Req() req: AuroraRequest,
+    @Param('id') id: string,
+    @Param('membershipId') membershipId: string,
+    @Body() body: unknown
+  ): Promise<{ ok: true }> {
+    const teamId = uuidParam(id, 'id');
+    const memberId = uuidParam(membershipId, 'membershipId');
+    const b = parseWith(teamsPutMember.body, body);
+    await withTenant(this.db, req.auroraContext!, (s) => putTeamMember(s, teamId, memberId, b.role_in_team));
+    return { ok: true };
+  }
+
+  @Delete('teams/:id/members/:membershipId')
+  @RequirePermissions('team.manage')
+  async removeMember(
+    @Req() req: AuroraRequest,
+    @Param('id') id: string,
+    @Param('membershipId') membershipId: string
+  ): Promise<{ ok: true }> {
+    const teamId = uuidParam(id, 'id');
+    const memberId = uuidParam(membershipId, 'membershipId');
+    await withTenant(this.db, req.auroraContext!, (s) => removeTeamMember(s, teamId, memberId));
+    return { ok: true };
   }
 
   @Get('suppliers')
