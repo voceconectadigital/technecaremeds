@@ -24,6 +24,20 @@
 (+ `operator`, `manager`) · **2208 testes de unidade/HTTP** (32 pulados sem PostgreSQL real) ·
 **121 testes de navegador** (32 arquivos)
 
+> **Fechamento técnico de 04/12/2026** — relatório `docs/auditoria/RELATORIO_FECHAMENTO_TECNICO_FINAL.md`.
+> · **Publicado em produção:** PR #60 (equipes; `work_order_ids` no pacote do campo; escopo de cliente E setor também
+>   para o responsável) e PR #61 (portal com senha conforme `/auth/config`; rascunho de OS revogada vai para a
+>   Atenção do campo). Sem migration nova: produção segue com 92, última `0092`.
+> · **Portal:** produção é `provider: password`. A entrada antiga só sabia o modo local e não funcionava lá.
+> · **Offline — limites conhecidos:** o pacote não pagina (500 OS, 2.000 ativos); paginar exige mudar o protocolo
+>   (cursor por página, `synced_at` gravado só depois da última) — item separado. O aparelho só apaga OS com
+>   `work_order_ids` válida e coerente; fila nunca é tocada; rascunho de OS revogada vira pendência
+>   `rascunho_de_os_revogada` na Atenção (sem reenvio, descarte confirmado).
+> · **Backup:** drill de 04/12 aprovado da cópia externa, mas com a chave local (`keySource: local-file`); a prova só
+>   com a chave externa depende do HostPanel (ver relatório §5).
+> · **Planos:** P4, P7 e P9 desligados; P4 não gera OS em 12/12/2026. Nenhum procedimento novo do cliente desde 26/11.
+> · PRs #31, #32 e #43 fechadas (histórico preservado); #33 aberta (decisão de produto).
+
 > **Respostas do Anderson de 24/11/2026 + vídeo do assistente de planos de 13/11/2026 (branch
 > `feat/conclusao-anderson-2026-11-24`; SEM merge, SEM deploy, `0092` NÃO aplicada no remoto):**
 > Relatório e matriz: `docs/auditoria/RELATORIO_CONCLUSAO_ANDERSON_2026-11-24.md`; consultas de impacto
