@@ -22,6 +22,7 @@ export function AlternadorDeConfiguracoes() {
   const emNegocios = caminho.startsWith('/configuracoes/negocios');
   const emMetas = caminho.startsWith('/configuracoes/metas');
   const emLogos = caminho.startsWith('/configuracoes/logomarcas');
+  const emEquipes = caminho.startsWith('/configuracoes/equipes');
   // "Novo negócio" só aparece para o admin global de plataforma (Fase 11).
   const { data: eu } = useApiQuery(platformMe) as { data: { platform_admin: boolean } | undefined };
 
@@ -32,8 +33,9 @@ export function AlternadorDeConfiguracoes() {
         {
           para: '/usuarios',
           rotulo: 'Usuários',
-          ativo: !emAutomacoes && !emNegocios && !emMetas && !emLogos,
+          ativo: !emAutomacoes && !emNegocios && !emMetas && !emLogos && !emEquipes,
         },
+        { para: '/configuracoes/equipes', rotulo: 'Equipes', ativo: emEquipes },
         { para: '/configuracoes/metas', rotulo: 'Metas', ativo: emMetas },
         { para: '/configuracoes/logomarcas', rotulo: 'Logomarcas', ativo: emLogos },
         { para: '/configuracoes/automacoes', rotulo: 'Automações', ativo: emAutomacoes },

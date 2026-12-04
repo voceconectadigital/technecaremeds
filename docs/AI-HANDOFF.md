@@ -189,6 +189,10 @@
 > aplicadas em banco remoto**). Relatório: `docs/RELATORIO-RODADA-PENDENCIAS-2026-10-17.md`.
 > · **Executar OS:** `work_order.execute` sem `execute_any` só age em OS atribuída à pessoa ou à equipe dela
 >   (`assertCanExecuteWorkOrder`, packages/db/src/execution.ts). Testes que executam OS precisam atribuí-la.
+>   **PR #60 (04/12/2026):** vale também para peça na OS e metrologia; `PATCH /work-orders/:id/team` grava a
+>   equipe; Configurações → Equipes (`POST/PATCH /teams`, `PUT/DELETE /teams/:id/members/:membershipId`,
+>   `team.manage`); o pacote do dia traz as OS da equipe e `work_order_ids` (vigentes, sempre inteira), com que o
+>   app de campo apaga a OS que saiu do escopo no incremental.
 > · **Campo:** cronômetro com id do aparelho, "parar" e hora do aparelho (48 h para trás / 5 min para frente);
 >   fotos carimbadas com a sessão; bytes de anexo conferidos contra o tipo declarado.
 > · **Orçamento:** peça já lançada em campo abate a reserva (`quote_items.field_consumed_qty`, 0074);

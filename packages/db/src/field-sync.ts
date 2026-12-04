@@ -59,8 +59,53 @@ export interface FieldSyncBundle {
   stock: Record<string, unknown>[];
   /** Os cronômetros abertos DESTA pessoa (PF-65). Sempre inteiro, nunca incremental. */
   open_timers: Record<string, unknown>[];
+  /** Todas as OS vigentes da pessoa, sempre inteira: o aparelho apaga as que sumiram. */
+  work_order_ids: string[];
   counts: Record<string, number>;
 }
+
+/**
+ * AS OS QUE SÃO DESTA PESSOA AGORA. `$1` é o vínculo e `$2` o horizonte.
+ *
+ * Um texto só para o pacote e para a lista de vigentes (`work_order_ids`): se
+ * as duas consultas divergissem, o aparelho apagaria a OS que acabou de
+ * receber, ou guardaria a que não é mais da pessoa.
+ */
+const ESCOPO_DAS_ORDENS = `(
+              w.assignee_membership_id = $1
+              /*
+               * E AS DA EQUIPE (PF-14). Quem é da equipe da OS pode executá-la
+               * (assertCanExecuteWorkOrder); sem ela no aparelho, poderia
+               * pela web e não pelo campo, que é onde o trabalho acontece.
+               */
+              OR w.team_id IN (SELECT tm.team_id
+                                 FROM aurora.team_members tm
+                                 JOIN aurora.teams t ON t.id = tm.team_id AND t.deleted_at IS NULL
+                                WHERE tm.membership_id = $1)
+            )
+        /*
+         * SÓ DENTRO DO ESCOPO DA PESSOA — clientes E setores —, seja ela a
+         * responsável ou da equipe. É a mesma borda do ScopeGuard: a OS fora
+         * dela volta 404 em toda ação. A equipe é da organização inteira, e
+         * quem perde um setor continua responsável pelas OS de lá até alguém
+         * reatribuí-las; sem este filtro, elas seguiam no aparelho.
+         */
+        AND w.customer_id IN (SELECT customer_id FROM aurora.accessible_customer_ids($1))
+        AND (w.location_id IS NULL
+             OR w.location_id IN (SELECT location_id FROM aurora.accessible_location_ids($1)))
+        /*
+         * ABERTAS SEM DATA ENTRAM SEMPRE.
+         *
+         * Filtrar só pela janela deixaria de fora a OS atrasada — a que está
+         * aberta há três semanas sem agendamento. É exatamente a que o técnico
+         * mais provavelmente vai tocar hoje, e a que mais dói não ter no
+         * aparelho.
+         */
+        AND (
+          w.scheduled_start IS NULL
+          OR w.scheduled_start < now() + ($2 || ' days')::interval
+        )
+        AND w.status_category NOT IN ('closed', 'cancelled')`;
 
 /**
  * O pacote do dia.
@@ -126,24 +171,25 @@ export async function fieldSyncBundle(
        FROM aurora.work_orders w
        JOIN aurora.work_order_statuses st ON st.id = w.status_id
        LEFT JOIN aurora.wait_reasons wr   ON wr.id = w.wait_reason_id
-      WHERE w.assignee_membership_id = $1
-        /*
-         * ABERTAS SEM DATA ENTRAM SEMPRE.
-         *
-         * Filtrar só pela janela deixaria de fora a OS atrasada — a que está
-         * aberta há três semanas sem agendamento. É exatamente a que o técnico
-         * mais provavelmente vai tocar hoje, e a que mais dói não ter no
-         * aparelho.
-         */
-        AND (
-          w.scheduled_start IS NULL
-          OR w.scheduled_start < now() + ($2 || ' days')::interval
-        )
-        AND w.status_category NOT IN ('closed', 'cancelled')
+      WHERE ${ESCOPO_DAS_ORDENS}
         AND ($3::timestamptz IS NULL OR w.updated_at > $3)
       ORDER BY w.scheduled_start NULLS LAST, w.created_at
       LIMIT 500`,
     [membershipId, String(horizonte), desde]
+  );
+
+  /*
+   * AS VIGENTES, SEMPRE INTEIRAS — o que o corte incremental não traz.
+   *
+   * O incremental manda o que MUDOU e continua no escopo. A OS que SAIU do
+   * escopo (trocou de equipe, a pessoa saiu da equipe, foi reatribuída,
+   * cancelada ou encerrada) não vem, e o aparelho a guardava para sempre: o
+   * técnico seguia vendo uma OS que não é mais dele, e cada ação voltava 403.
+   * Só os identificadores: é a ausência que importa, e ela custa 36 bytes por OS.
+   */
+  const vigentes = await s.query<{ id: string }>(
+    `SELECT w.id FROM aurora.work_orders w WHERE ${ESCOPO_DAS_ORDENS}`,
+    [membershipId, String(horizonte)]
   );
 
   /*
@@ -350,6 +396,7 @@ export async function fieldSyncBundle(
     wait_reasons: motivos,
     stock: estoque,
     open_timers: cronometros,
+    work_order_ids: vigentes.map((v) => v.id),
     /*
      * As contagens existem para o aparelho DIZER o que baixou.
      *

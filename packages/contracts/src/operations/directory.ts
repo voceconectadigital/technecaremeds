@@ -312,3 +312,111 @@ export const customersAddContact = defineOperation({
   status: 201,
   errors: ['not_found', 'validation_failed'],
 });
+
+/* -------------------------------------------------------------------------- */
+/* equipes                                                                     */
+/* -------------------------------------------------------------------------- */
+
+export const TeamMember = z.object({
+  membership_id: Uuid,
+  name: z.string(),
+  role_in_team: z.string().nullable(),
+  skills: z.array(z.string()).nullable(),
+  unavailable_now: z.boolean(),
+});
+
+export const Team = z.object({
+  id: Uuid,
+  name: z.string(),
+  code: z.string().nullable(),
+  status: z.string(),
+  calendar_id: Uuid.nullable(),
+  lead_membership_id: Uuid.nullable(),
+  members: z.array(TeamMember),
+});
+export type Team = z.infer<typeof Team>;
+
+export const teamsList = defineOperation({
+  operationId: 'teams.list',
+  method: 'GET',
+  path: '/teams',
+  summary: 'Equipes da organização, com quem está dentro e quem está indisponível agora',
+  description:
+    'Leitura usada para escolher a equipe da OS (`PATCH /work-orders/:id/team`). A ' +
+    'indisponibilidade vem junto para quem atribui ver férias e afastamento na hora de escolher. ' +
+    'Equipes apagadas não vêm; as inativas vêm com o `status`, e só as ativas recebem OS.',
+  permissions: ['team.read'],
+  response: z.object({ items: z.array(Team) }),
+});
+
+/*
+ * ESCRITA DE EQUIPE (BL-017). Entra agora porque há quem use: a OS recebe
+ * equipe (`PATCH /work-orders/:id/team`) e quem é da equipe executa e recebe
+ * a OS no aparelho. Sem isto, só o banco criava equipe. Cobertura, calendário
+ * e habilidades ficam para quando houver tela que as use.
+ */
+const NomeDaEquipe = z.string().trim().min(2).max(120);
+const CodigoDaEquipe = z.string().trim().max(40).nullable().optional();
+
+export const teamsCreate = defineOperation({
+  operationId: 'teams.create',
+  method: 'POST',
+  path: '/teams',
+  summary: 'Cadastra uma equipe',
+  description: 'Nasce ativa e vazia. Nome repetido na organização volta 409.',
+  permissions: ['team.manage'],
+  body: z.object({ name: NomeDaEquipe, code: CodigoDaEquipe }).strict(),
+  response: z.object({ id: Uuid }),
+  status: 201,
+  errors: ['validation_failed', 'conflict'],
+});
+
+export const teamsUpdate = defineOperation({
+  operationId: 'teams.update',
+  method: 'PATCH',
+  path: '/teams/:id',
+  summary: 'Edita nome e código, ativa ou desativa a equipe',
+  description:
+    'Desativar não tira a equipe das OS que já tem (quem coordena as troca); a inativa só deixa ' +
+    'de ser oferecida para OS nova. Nome repetido volta 409.',
+  permissions: ['team.manage'],
+  params: z.object({ id: Uuid }),
+  body: z
+    .object({
+      name: NomeDaEquipe.optional(),
+      code: CodigoDaEquipe,
+      status: z.enum(['active', 'inactive']).optional(),
+    })
+    .strict(),
+  response: z.object({ id: Uuid, status: z.string() }),
+  errors: ['not_found', 'validation_failed', 'conflict'],
+});
+
+export const teamsPutMember = defineOperation({
+  operationId: 'teams.putMember',
+  method: 'PUT',
+  path: '/teams/:id/members/:membershipId',
+  summary: 'Inclui uma pessoa na equipe, ou muda a função dela',
+  description:
+    'Só vínculo da equipe interna, ativo ou convidado. Quem entra passa a executar as OS da equipe ' +
+    'e a recebê-las no aparelho, dentro do próprio escopo de clientes e locais.',
+  permissions: ['team.manage'],
+  params: z.object({ id: Uuid, membershipId: Uuid }),
+  body: z.object({ role_in_team: z.enum(['lead', 'member']) }).strict(),
+  response: z.object({ ok: z.literal(true) }),
+  errors: ['not_found', 'validation_failed'],
+});
+
+export const teamsRemoveMember = defineOperation({
+  operationId: 'teams.removeMember',
+  method: 'DELETE',
+  path: '/teams/:id/members/:membershipId',
+  summary: 'Tira a pessoa da equipe',
+  description:
+    'Revoga na hora: a pessoa deixa de executar as OS da equipe e, na próxima sincronização, elas ' +
+    'saem do aparelho dela.',
+  permissions: ['team.manage'],
+  params: z.object({ id: Uuid, membershipId: Uuid }),
+  response: z.object({ ok: z.literal(true) }),
+  errors: ['not_found'],
+});

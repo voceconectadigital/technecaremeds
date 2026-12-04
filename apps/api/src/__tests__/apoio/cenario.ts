@@ -104,7 +104,7 @@ export async function criarPessoa(
   o: OrgDeTeste,
   slug: string,
   papel: string,
-  opts: { seatType?: 'staff' | 'portal'; customerIds?: string[] } = {}
+  opts: { seatType?: 'staff' | 'portal'; customerIds?: string[]; locationIds?: string[] } = {}
 ): Promise<{ user: string; mem: string; email: string }> {
   const user = newId();
   const mem = newId();
@@ -112,7 +112,13 @@ export async function criarPessoa(
   await seedMember(
     t,
     { organizationId: o.org, userId: user, membershipId: mem },
-    { email, userName: slug, seatType: opts.seatType, customerIds: opts.customerIds }
+    {
+      email,
+      userName: slug,
+      seatType: opts.seatType,
+      customerIds: opts.customerIds,
+      locationIds: opts.locationIds,
+    }
   );
   await withTenant(t.db, ctxSistema(o.org), (s) => assignRole(s, mem, o.papeis.get(papel)!));
   return { user, mem, email };
