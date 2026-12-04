@@ -16,7 +16,31 @@
  * ele serve só para a TELA dizer o que provavelmente está acontecendo.
  */
 import type { ArmazenamentoOffline } from './armazenamento';
-import { MENSAGEM_SESSAO_EXPIRADA, mesmaIdentidade, type FilaDeSaida, type Identidade } from './fila';
+import {
+  MENSAGEM_SESSAO_EXPIRADA,
+  mesmaIdentidade,
+  type FilaDeSaida,
+  type Identidade,
+  type PendenciaDeAtencao,
+} from './fila';
+
+/** Código da pendência que guarda o rascunho de uma OS que saiu do aparelho. */
+export const RASCUNHO_DE_OS_REVOGADA = 'rascunho_de_os_revogada';
+
+/**
+ * Os rascunhos de TEXTO de uma OS (ver `telas/ordem.tsx`), com o nome que a
+ * pessoa reconhece. Checklist e respostas não entram: cada resposta já é
+ * comando na fila no instante do toque.
+ */
+const RASCUNHOS_DA_OS: [sufixo: string, rotulo: string][] = [
+  ['diagnostico', 'Diagnóstico'],
+  ['parecer', 'Parecer técnico'],
+  ['resolucao', 'O que foi feito'],
+  ['hora-inicio', 'Início'],
+  ['hora-fim', 'Fim'],
+  ['assina-nome', 'Quem assinou'],
+  ['assina-doc', 'Documento de quem assinou'],
+];
 
 /**
  * A credencial venceu ao pedir o dia (401). Lançada por quem baixa o pacote,
@@ -227,6 +251,44 @@ export class Sincronizacao {
     await meta.gravar('identidade', atual);
   }
 
+  /**
+   * O RASCUNHO DA OS QUE SAIU NÃO FICA ÓRFÃO.
+   *
+   * Sem a OS no aparelho, a tela dela não abre — e o texto que a pessoa
+   * digitou sem concluir ficava guardado onde ninguém o vê. Ele vai para a
+   * Atenção, inteiro, com o motivo; de lá a pessoa copia e fecha, ou apaga
+   * com a confirmação de sempre. Gravado ANTES de o rascunho sair: se o
+   * processo morrer no meio, o pior caso é o texto em dois lugares.
+   */
+  private async guardarRascunhosNaAtencao(id: string, numero: unknown, em: string): Promise<void> {
+    const rascunhos = this.base.colecao<{ valor?: unknown }>('rascunhos');
+    const texto: Record<string, string> = {};
+    const chaves: string[] = [];
+    for (const [sufixo, rotulo] of RASCUNHOS_DA_OS) {
+      const chave = `os:${id}:${sufixo}`;
+      const r = await rascunhos.ler(chave);
+      if (r === undefined) continue;
+      chaves.push(chave);
+      if (typeof r.valor === 'string' && r.valor.trim() !== '') texto[rotulo] = r.valor;
+    }
+    if (Object.keys(texto).length > 0) {
+      const pendencia: PendenciaDeAtencao = {
+        id: `rascunho:${id}`,
+        agregado: `work_order:${id}`,
+        rotulo: `Rascunho da OS ${typeof numero === 'string' && numero ? numero : 'que saiu do aparelho'}`,
+        caminho: '',
+        corpo: texto,
+        codigo: RASCUNHO_DE_OS_REVOGADA,
+        mensagem:
+          'Esta OS não está mais com você (mudou de responsável, de equipe ou de setor, ou foi encerrada). ' +
+          'O que você tinha escrito e não concluiu está abaixo: copie se ainda precisar.',
+        recusadoEm: em,
+      };
+      await this.base.colecao<PendenciaDeAtencao>('atencao').gravar(pendencia.id, pendencia);
+    }
+    for (const chave of chaves) await rascunhos.apagar(chave);
+  }
+
   async rodar(): Promise<ResultadoDaSincronizacao> {
     const em = this.deps.agora().toISOString();
 
@@ -303,10 +365,12 @@ export class Sincronizacao {
      */
     const vigentes = pacote.incremental ? listaDeVigentes(pacote) : null;
     if (vigentes) {
-      const ordens = this.base.colecao<{ id?: unknown }>('ordens');
+      const ordens = this.base.colecao<{ id?: unknown; number?: unknown }>('ordens');
       for (const o of await ordens.todos()) {
         const id = String(o.id);
-        if (!vigentes.has(id)) await ordens.apagar(id);
+        if (vigentes.has(id)) continue;
+        await this.guardarRascunhosNaAtencao(id, o.number, em);
+        await ordens.apagar(id);
       }
     }
 
