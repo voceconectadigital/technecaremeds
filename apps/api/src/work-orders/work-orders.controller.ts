@@ -8,7 +8,7 @@
  * estão paradas por peça, quantas por aprovação do cliente, quantas por
  * liberação da unidade.
  */
-import { Body, Controller, Get, Inject, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import {
   withTenant,
   listWaitReasons,
@@ -28,8 +28,10 @@ import {
   organizationUsesFeature,
   serviceBlockFor,
   serviceBlockView,
+  setWorkOrderTeam,
   type Database,
 } from '@aurora/db';
+import { workOrderSetTeam } from '@aurora/contracts';
 import {
   STATUS_CATEGORIES,
   type StatusCategory,
@@ -53,6 +55,7 @@ function horaDoCorpo(v: unknown, campo: string): Date | undefined {
   return d;
 }
 import { runFieldOperation } from '../common/client-operation';
+import { parseWith } from '../common/contract-validation';
 import type { AuroraRequest } from '../common/context.middleware';
 
 @Controller('work-orders')
@@ -471,6 +474,30 @@ export class WorkOrdersController {
         serviceStartedAt: horaDoCorpo(body.service_started_at, 'service_started_at'),
         serviceEndedAt: horaDoCorpo(body.service_ended_at, 'service_ended_at'),
       })
+    );
+  }
+
+  /**
+   * A EQUIPE DA OS (PF-14).
+   *
+   * Rota própria, e não um campo a mais da transição: definir a equipe não
+   * muda a situação da OS, e a transição só aceita o responsável porque
+   * "atribuir" é uma aresta do grafo. A permissão é a mesma de atribuir o
+   * responsável (`work_order.assign`) — as duas respostas à pergunta "de quem
+   * é esta OS". O `ScopeGuard` já cobre `/work-orders/:id/…`: OS fora do
+   * escopo de quem pede é 404 antes de chegar aqui.
+   */
+  @Patch(':id/team')
+  @RequirePermissions('work_order.assign')
+  async setTeam(
+    @Req() req: AuroraRequest,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<{ team_id: string | null; version: number }> {
+    const woId = uuidParam(id, 'id');
+    const b = parseWith(workOrderSetTeam.body, body);
+    return withTenant(this.db, req.auroraContext!, (s) =>
+      setWorkOrderTeam(s, woId, b.team_id, { expectedVersion: b.version })
     );
   }
 

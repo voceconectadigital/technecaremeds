@@ -312,3 +312,39 @@ export const customersAddContact = defineOperation({
   status: 201,
   errors: ['not_found', 'validation_failed'],
 });
+
+/* -------------------------------------------------------------------------- */
+/* equipes                                                                     */
+/* -------------------------------------------------------------------------- */
+
+export const TeamMember = z.object({
+  membership_id: Uuid,
+  name: z.string(),
+  role_in_team: z.string().nullable(),
+  skills: z.array(z.string()).nullable(),
+  unavailable_now: z.boolean(),
+});
+
+export const Team = z.object({
+  id: Uuid,
+  name: z.string(),
+  code: z.string().nullable(),
+  status: z.string(),
+  calendar_id: Uuid.nullable(),
+  lead_membership_id: Uuid.nullable(),
+  members: z.array(TeamMember),
+});
+export type Team = z.infer<typeof Team>;
+
+export const teamsList = defineOperation({
+  operationId: 'teams.list',
+  method: 'GET',
+  path: '/teams',
+  summary: 'Equipes da organização, com quem está dentro e quem está indisponível agora',
+  description:
+    'Leitura usada para escolher a equipe da OS (`PATCH /work-orders/:id/team`). A ' +
+    'indisponibilidade vem junto para quem atribui ver férias e afastamento na hora de escolher. ' +
+    'Equipes apagadas não vêm; as inativas vêm com o `status`, e só as ativas recebem OS.',
+  permissions: ['team.read'],
+  response: z.object({ items: z.array(Team) }),
+});

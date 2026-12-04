@@ -45,6 +45,7 @@ import {
   Paperclip,
   PenLine,
   Play,
+  Users,
   Printer,
   User,
 } from 'lucide-react';
@@ -77,8 +78,11 @@ import {
   workOrdersBoard,
   workOrdersList,
   workOrderTransition,
+  workOrderSetTeam,
+  teamsList,
   type Attachment,
   type SlaClock,
+  type Team,
   type TimeEntry,
   type WorkOrderComment,
   type WorkOrderDetail,
@@ -411,10 +415,11 @@ function FaixaDeDecisao({ os }: { os: WorkOrderDetail }) {
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
           <Info
             rotulo="Responsável"
-            valor={os.assignee_name ?? os.team_name}
+            valor={os.assignee_name}
             icone={<User className="size-3.5" />}
             vazio="Sem responsável"
           />
+          <EquipeDaOs os={os} />
           <Info
             rotulo="Programada"
             valor={os.scheduled_start ? new Date(os.scheduled_start).toLocaleString('pt-BR') : null}
@@ -1166,6 +1171,102 @@ function DialogoDeTransicao({
 }
 
 /* -------------------------------------------------------------------------- */
+
+/**
+ * A EQUIPE DA OS (PF-14). Quem é da equipe pode executar a OS e a recebe no
+ * aparelho, mesmo sem ser o responsável. Trocar é ato de gestão, como atribuir
+ * o responsável: só para quem tem `work_order.assign` (e lê as equipes). OS
+ * validada, fechada ou cancelada não muda de equipe — o servidor recusa, e a
+ * tela nem oferece.
+ */
+const SEM_TROCA_DE_EQUIPE = new Set(['done', 'closed', 'cancelled']);
+
+export function EquipeDaOs({ os }: { os: WorkOrderDetail }) {
+  const { can } = usePermissions();
+  const [editando, setEditando] = useState(false);
+  const podeTrocar =
+    can('work_order.assign') && can('team.read') && !SEM_TROCA_DE_EQUIPE.has(os.status_category);
+  return (
+    <div>
+      <dt className="flex items-center gap-1 text-xs text-subtle">
+        <Users className="size-3.5" />
+        Equipe
+      </dt>
+      <dd className="mt-0.5 flex items-center gap-2 text-sm text-text">
+        {os.team_name || <span className="text-subtle">Sem equipe</span>}
+        {podeTrocar && (
+          <button
+            type="button"
+            className="text-xs text-accent-text underline underline-offset-2"
+            onClick={() => setEditando(true)}
+          >
+            Alterar
+          </button>
+        )}
+      </dd>
+      {editando && <DialogoEquipe os={os} onFechar={() => setEditando(false)} />}
+    </div>
+  );
+}
+
+function DialogoEquipe({ os, onFechar }: { os: WorkOrderDetail; onFechar: () => void }) {
+  const toast = useToast();
+  const [equipe, setEquipe] = useState(os.team_id ?? '');
+  const { data, isLoading } = useApiQuery(teamsList, {}) as {
+    data: { items: Team[] } | undefined;
+    isLoading: boolean;
+  };
+  // Só equipe ativa recebe OS; a atual aparece mesmo se deixou de estar, para
+  // a tela não mentir sobre o que está gravado.
+  const opcoes = (data?.items ?? []).filter((t) => t.status === 'active' || t.id === os.team_id);
+  const gravar = useApiMutation(workOrderSetTeam, {
+    invalidates: [workOrderDetail, workOrdersList, workOrdersBoard],
+    onError: (e: ApiError) => toast.error('Não foi possível trocar a equipe', e.problem.message),
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onFechar()}
+      title="Equipe da OS"
+      description="Quem é da equipe pode executar esta OS e a recebe no aplicativo de campo. O responsável não muda."
+      footer={
+        <>
+          <Button onClick={onFechar}>Cancelar</Button>
+          <Button
+            variant="primary"
+            loading={gravar.isPending}
+            disabled={isLoading || equipe === (os.team_id ?? '')}
+            onClick={() =>
+              gravar.mutate(
+                { params: { id: os.id }, body: { team_id: equipe || null, version: os.version } },
+                {
+                  onSuccess: () => {
+                    toast.success(equipe ? 'Equipe definida' : 'Equipe retirada da OS');
+                    onFechar();
+                  },
+                }
+              )
+            }
+          >
+            Salvar
+          </Button>
+        </>
+      }
+    >
+      <Field label="Equipe">
+        <Select value={equipe} onChange={(e) => setEquipe(e.target.value)} disabled={isLoading}>
+          <option value="">Sem equipe</option>
+          {opcoes.map((t) => (
+            <option key={t.id} value={t.id} disabled={t.status !== 'active'}>
+              {t.name}
+              {t.status !== 'active' ? ' (inativa)' : ''}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    </Dialog>
+  );
+}
 
 function Info({
   rotulo,

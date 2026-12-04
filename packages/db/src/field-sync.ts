@@ -126,7 +126,23 @@ export async function fieldSyncBundle(
        FROM aurora.work_orders w
        JOIN aurora.work_order_statuses st ON st.id = w.status_id
        LEFT JOIN aurora.wait_reasons wr   ON wr.id = w.wait_reason_id
-      WHERE w.assignee_membership_id = $1
+      WHERE (
+              w.assignee_membership_id = $1
+              /*
+               * E AS DA EQUIPE (PF-14). Quem é da equipe da OS pode executá-la
+               * (assertCanExecuteWorkOrder); sem ela no aparelho, poderia
+               * pela web e não pelo campo, que é onde o trabalho acontece. Só
+               * dentro do escopo da pessoa: a equipe é da organização inteira,
+               * e o vínculo restrito a um cliente não recebe a OS de outro.
+               */
+              OR (w.team_id IN (SELECT tm.team_id
+                                  FROM aurora.team_members tm
+                                  JOIN aurora.teams t ON t.id = tm.team_id AND t.deleted_at IS NULL
+                                 WHERE tm.membership_id = $1)
+                  AND w.customer_id IN (SELECT customer_id FROM aurora.accessible_customer_ids($1))
+                  AND (w.location_id IS NULL
+                       OR w.location_id IN (SELECT location_id FROM aurora.accessible_location_ids($1))))
+            )
         /*
          * ABERTAS SEM DATA ENTRAM SEMPRE.
          *
