@@ -22,6 +22,7 @@ import {
   createWorkOrder,
   createTeam,
   addTeamMember,
+  createLocation,
   createWarehouse,
   createItem,
   recordMovement,
@@ -530,5 +531,93 @@ describe('almoxarife e metrologista não contornam organização, cliente nem se
     const os = await novaOs('Escopo: almoxarife de B');
     expect((await usar(almoxB.email, os)).status).toBe(404);
     expect(await movimentosDaOs(os)).toBe(0);
+  });
+});
+
+/*
+ * O SETOR, E NÃO SÓ O CLIENTE. Quem é restrito a um setor do MESMO cliente
+ * (a UTI e o centro cirúrgico do mesmo hospital) não alcança a OS do outro
+ * setor — nem por peça, nem por medição, nem pela equipe, nem pelo aparelho.
+ */
+describe('setor autorizado: equipe, peça, medição e pacote do dia', () => {
+  let outroSetor = '';
+  let almoxSetor: { mem: string; email: string };
+  let metroSetor: { mem: string; email: string };
+  let coordSetor: { mem: string; email: string };
+  let tecSetor: { mem: string; email: string };
+
+  beforeAll(async () => {
+    outroSetor = await withTenant(t.db, ctxSistema(A.org), async (s) => {
+      const [tipo] = await s.query<{ location_type_id: string }>(
+        `SELECT location_type_id FROM aurora.locations WHERE id = $1`,
+        [A.setor]
+      );
+      return createLocation(s, {
+        customerId: A.cliente,
+        parentId: A.unidade,
+        locationTypeId: tipo!.location_type_id,
+        name: 'Centro cirúrgico',
+      });
+    });
+    const soOutroSetor = { locationIds: [outroSetor] };
+    almoxSetor = await criarPessoa(t, A, 'almox.setor', 'storekeeper', soOutroSetor);
+    metroSetor = await criarPessoa(t, A, 'metro.setor', 'metrologist', soOutroSetor);
+    coordSetor = await criarPessoa(t, A, 'coord.setor', 'coordinator', soOutroSetor);
+    tecSetor = await criarPessoa(t, A, 'tec.setor', 'technician', soOutroSetor);
+    await withTenant(t.db, ctxSistema(A.org), (s) => addTeamMember(s, equipe, tecSetor.mem));
+  });
+
+  it('almoxarife de outro setor do mesmo cliente: 404 e nada sai do estoque', async () => {
+    const os = await novaOs('Setor: almoxarife');
+    expect((await usar(almoxSetor.email, os)).status).toBe(404);
+    expect(await movimentosDaOs(os)).toBe(0);
+  });
+
+  it('metrologista de outro setor: abrir medição é 404 e nenhuma sessão é gravada', async () => {
+    const os = await novaOs('Setor: metrologista');
+    const r = await http
+      .post(`/v1/work-orders/${os}/measurement-sessions`)
+      .set(auth(metroSetor.email))
+      .send({ response_id: os, instrument_id: os, measured_on: '2026-12-04' });
+    expect(r.status, JSON.stringify(r.body)).toBe(404);
+    const [n] = await t.raw(
+      `SELECT count(*)::int AS c FROM aurora.measurement_sessions WHERE work_order_id = $1`,
+      [os]
+    );
+    expect(Number(n!.c)).toBe(0);
+  });
+
+  it('coordenador de outro setor não troca a equipe da OS (404)', async () => {
+    const os = await novaOs('Setor: coordenador');
+    expect((await definirEquipe(coordSetor.email, os, { team_id: equipe })).status).toBe(404);
+  });
+
+  it('técnico da equipe, restrito a outro setor: não executa (404) nem recebe a OS da equipe', async () => {
+    const os = await novaOs('Setor: técnico da equipe');
+    expect((await definirEquipe(coord.email, os, { team_id: equipe })).status).toBe(200);
+    expect((await usar(tecSetor.email, os)).status).toBe(404);
+    const pacote = await http.get('/v1/field/sync').set(auth(tecSetor.email));
+    expect(pacote.body.work_orders.map((o: { id: string }) => o.id)).not.toContain(os);
+    expect(pacote.body.work_order_ids).not.toContain(os);
+  });
+
+  it('revogação por setor: o responsável que perde o setor deixa de receber a OS dele', async () => {
+    const tec = await criarPessoa(t, A, 'tec.revogado', 'technician');
+    const os = await novaOs('Setor: revogação do responsável', tec.mem);
+    const antes = await http.get('/v1/field/sync').set(auth(tec.email));
+    expect(antes.body.work_order_ids).toContain(os);
+
+    await t.raw(
+      `UPDATE aurora.membership_scopes SET location_scope = 'listed', location_ids = $2 WHERE membership_id = $1`,
+      [tec.mem, [outroSetor]]
+    );
+    expect((await usar(tec.email, os)).status).toBe(404);
+    const depois = await http
+      .get('/v1/field/sync')
+      .query({ since: antes.body.synced_at })
+      .set(auth(tec.email));
+    expect(depois.status).toBe(200);
+    expect(depois.body.work_orders.map((o: { id: string }) => o.id)).not.toContain(os);
+    expect(depois.body.work_order_ids).not.toContain(os);
   });
 });

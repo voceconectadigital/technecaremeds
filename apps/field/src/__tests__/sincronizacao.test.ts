@@ -217,6 +217,86 @@ describe('SYNC-003 · o incremental sobrepõe, o completo substitui', () => {
     await sincronizacao(async () => pacote({ incremental: true, work_orders: [] })).rodar();
     expect(await base.colecao('ordens').todos()).toHaveLength(2);
   });
+
+  const ids = async () => (await base.colecao<{ id: string }>('ordens').todos()).map((o) => o.id).sort();
+
+  it('pacote cortado (limite de linhas): a OS que não veio, mas está na lista de vigentes, fica', async () => {
+    await sincronizacao(async () => pacote()).rodar();
+    await sincronizacao(async () =>
+      pacote({ incremental: true, work_orders: [], work_order_ids: ['os-1', 'os-2', 'os-9'] })
+    ).rodar();
+    expect(await ids()).toEqual(['os-1', 'os-2']);
+  });
+
+  it('lista inválida (item que não é texto, ou nem é lista): nada é apagado', async () => {
+    await sincronizacao(async () => pacote()).rodar();
+    for (const lista of [[null, 'os-2'], 'os-2', [{ id: 'os-2' }]]) {
+      await sincronizacao(async () =>
+        pacote({ incremental: true, work_orders: [], work_order_ids: lista as unknown as string[] })
+      ).rodar();
+      expect(await ids(), JSON.stringify(lista)).toEqual(['os-1', 'os-2']);
+    }
+  });
+
+  it('lista incompleta (falta uma OS que veio no próprio pacote): nada é apagado, e a OS nova entra', async () => {
+    await sincronizacao(async () => pacote()).rodar();
+    await sincronizacao(async () =>
+      pacote({ incremental: true, work_orders: [{ id: 'os-3' }], work_order_ids: ['os-2'] })
+    ).rodar();
+    expect(await ids()).toEqual(['os-1', 'os-2', 'os-3']);
+  });
+
+  it('erro de rede ou do servidor ao descer: nada é apagado e a marca não anda', async () => {
+    await sincronizacao(async () => pacote()).rodar();
+    const marca = await sincronizacao(async () => pacote()).ultimaMarca();
+    const semRede = await sincronizacao(async () => {
+      throw new TypeError('Failed to fetch');
+    }).rodar();
+    expect(semRede.semRede).toBe(true);
+    const caiu = await sincronizacao(async () => {
+      throw new Error('o servidor respondeu 500 ao pedir o dia');
+    }).rodar();
+    expect(caiu.falha).toMatch(/500/);
+    expect(await ids()).toEqual(['os-1', 'os-2']);
+    expect(await sincronizacao(async () => pacote()).ultimaMarca()).toBe(marca);
+  });
+
+  it('trabalho offline que não subiu fica guardado quando a OS revogada sai do aparelho', async () => {
+    await sincronizacao(async () => pacote()).rodar();
+    const semSinal = new FilaDeSaida(
+      base.colecao<ComandoNaFila>('fila'),
+      base.colecao<PendenciaDeAtencao>('atencao'),
+      {
+        enviar: async () => {
+          throw new TypeError('Failed to fetch');
+        },
+        agora: () => new Date('2026-08-29T08:00:00.000Z'),
+        novoId: () => 'op-offline',
+      }
+    );
+    await semSinal.enfileirar({
+      agregado: 'work_order:os-1',
+      metodo: 'POST',
+      caminho: '/v1/x',
+      corpo: { texto: 'medido 12,1' },
+      rotulo: 'Responder item',
+    });
+    await base
+      .colecao<{ valor: string }>('rascunhos')
+      .gravar('os:os-1:diagnostico', { valor: 'filtro saturado' });
+
+    await new Sincronizacao(base, semSinal, {
+      baixarPacote: async () => pacote({ incremental: true, work_orders: [], work_order_ids: ['os-2'] }),
+      agora: () => new Date('2026-08-29T08:00:00.000Z'),
+    }).rodar();
+
+    expect(await ids()).toEqual(['os-2']);
+    const naFila = await semSinal.listar();
+    expect(naFila.map((c) => c.agregado)).toEqual(['work_order:os-1']);
+    expect(await base.colecao<{ valor: string }>('rascunhos').ler('os:os-1:diagnostico')).toEqual({
+      valor: 'filtro saturado',
+    });
+  });
 });
 
 describe('SYNC-004 · a marca do dia', () => {

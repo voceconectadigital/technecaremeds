@@ -76,18 +76,23 @@ const ESCOPO_DAS_ORDENS = `(
               /*
                * E AS DA EQUIPE (PF-14). Quem é da equipe da OS pode executá-la
                * (assertCanExecuteWorkOrder); sem ela no aparelho, poderia
-               * pela web e não pelo campo, que é onde o trabalho acontece. Só
-               * dentro do escopo da pessoa: a equipe é da organização inteira,
-               * e o vínculo restrito a um cliente não recebe a OS de outro.
+               * pela web e não pelo campo, que é onde o trabalho acontece.
                */
-              OR (w.team_id IN (SELECT tm.team_id
-                                  FROM aurora.team_members tm
-                                  JOIN aurora.teams t ON t.id = tm.team_id AND t.deleted_at IS NULL
-                                 WHERE tm.membership_id = $1)
-                  AND w.customer_id IN (SELECT customer_id FROM aurora.accessible_customer_ids($1))
-                  AND (w.location_id IS NULL
-                       OR w.location_id IN (SELECT location_id FROM aurora.accessible_location_ids($1))))
+              OR w.team_id IN (SELECT tm.team_id
+                                 FROM aurora.team_members tm
+                                 JOIN aurora.teams t ON t.id = tm.team_id AND t.deleted_at IS NULL
+                                WHERE tm.membership_id = $1)
             )
+        /*
+         * SÓ DENTRO DO ESCOPO DA PESSOA — clientes E setores —, seja ela a
+         * responsável ou da equipe. É a mesma borda do ScopeGuard: a OS fora
+         * dela volta 404 em toda ação. A equipe é da organização inteira, e
+         * quem perde um setor continua responsável pelas OS de lá até alguém
+         * reatribuí-las; sem este filtro, elas seguiam no aparelho.
+         */
+        AND w.customer_id IN (SELECT customer_id FROM aurora.accessible_customer_ids($1))
+        AND (w.location_id IS NULL
+             OR w.location_id IN (SELECT location_id FROM aurora.accessible_location_ids($1)))
         /*
          * ABERTAS SEM DATA ENTRAM SEMPRE.
          *

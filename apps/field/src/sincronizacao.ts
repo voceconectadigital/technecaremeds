@@ -156,6 +156,25 @@ const DESTINOS: {
   { campo: 'open_timers', colecao: 'cronometros', chave: (r) => String(r.id), sempreInteiro: true },
 ];
 
+/**
+ * A lista de OS vigentes, ou `null` quando ela não merece confiança.
+ *
+ * Apagar é a única coisa irreversível da descida, então a lista precisa ser
+ * de texto (um `null` no meio viraria "null" e apagaria tudo) e conter toda
+ * OS que veio neste mesmo pacote — se uma OS recebida agora não está nela, a
+ * lista está incompleta ou é de outra consulta, e nada é apagado. Servidor
+ * anterior, sem o campo, também devolve `null`.
+ */
+function listaDeVigentes(pacote: PacoteDoDia): Set<string> | null {
+  const lista: unknown = pacote.work_order_ids;
+  if (!Array.isArray(lista)) return null;
+  if (!lista.every((id) => typeof id === 'string' && id.length > 0)) return null;
+  const vigentes = new Set(lista as string[]);
+  const recebidas = Array.isArray(pacote.work_orders) ? pacote.work_orders : [];
+  if (!recebidas.every((o) => vigentes.has(String(o?.id)))) return null;
+  return vigentes;
+}
+
 export interface DependenciasDaSincronizacao {
   baixarPacote(desde: string | null): Promise<PacoteDoDia>;
   agora(): Date;
@@ -278,9 +297,12 @@ export class Sincronizacao {
      * de vigentes vem inteira; o que não está nela é apagado. A fila, os
      * rascunhos e a atenção não são tocados: trabalho já feito sobe e, se for
      * recusado, aparece na atenção com o motivo.
+     *
+     * Só com lista VÁLIDA E COERENTE — ver `listaDeVigentes`. Na dúvida, não
+     * apaga: o pior caso é uma OS a mais na tela até a próxima descida.
      */
-    if (pacote.incremental && Array.isArray(pacote.work_order_ids)) {
-      const vigentes = new Set(pacote.work_order_ids);
+    const vigentes = pacote.incremental ? listaDeVigentes(pacote) : null;
+    if (vigentes) {
       const ordens = this.base.colecao<{ id?: unknown }>('ordens');
       for (const o of await ordens.todos()) {
         const id = String(o.id);
