@@ -12,7 +12,7 @@ const signIn = vi.fn();
 const navigate = vi.fn();
 
 vi.mock('@aurora/app-kit', () => ({
-  MARCA: { logoHorizontal: '', logoHorizontalEscuro: '', produto: 'Téchne Care' },
+  MARCA: { logoHorizontal: '', logoHorizontalEscuro: '', produto: 'Produto de teste' },
   useSession: () => ({ signIn }),
   useApiQuery: () => ({ data: config, isPending: false }),
   useApiMutation: () => ({ mutate, isPending: false }),
