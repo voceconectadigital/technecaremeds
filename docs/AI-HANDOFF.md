@@ -33,8 +33,9 @@
 >   (cursor por página, `synced_at` gravado só depois da última) — item separado. O aparelho só apaga OS com
 >   `work_order_ids` válida e coerente; fila nunca é tocada; rascunho de OS revogada vira pendência
 >   `rascunho_de_os_revogada` na Atenção (sem reenvio, descarte confirmado).
-> · **Backup:** drill de 04/12 aprovado da cópia externa, mas com a chave local (`keySource: local-file`); a prova só
->   com a chave externa depende do HostPanel (ver relatório §5).
+> · **Backup:** recuperação só com a chave externa PROVADA em 05/12 (HostPanel #369 publicado em `e945e98d`, painel e
+>   agente; drill `0d46a21f…` com `keySource: "control-plane-escrow"`, 130 tabelas/75.465 linhas; relatório §5.1).
+>   Restauração completa em outra máquina ainda não ensaiada.
 > · **Planos:** P4, P7 e P9 desligados; P4 não gera OS em 12/12/2026. Nenhum procedimento novo do cliente desde 26/11.
 > · PRs #31, #32 e #43 fechadas (histórico preservado); #33 aberta (decisão de produto).
 

@@ -81,11 +81,23 @@ Cobertura das homologações pedidas, por teste automatizado:
   A opção que faltava foi implementada no HostPanel: `restore_drill` com `keySource: "escrow"` usa **só** a cópia
 externa, sem cair na chave local, e o job é reprovado se a chave não vier dela
 ([voceconectadigital/hostpanel#369](https://github.com/voceconectadigital/hostpanel/pull/369), 12 testes novos, suíte
-completa 9.818 testes e CI do projeto aprovados). **Sem merge e sem publicação** — é outro produto, fora da autorização
-desta rodada. Depois de publicado (painel e agente do servidor), rodar
-`{ "action": "restore_drill", "backupId": "<backup verificado>", "keySource": "escrow" }` e exigir
-`result.restore.keySource === "control-plane-escrow"`. Limite: o drill roda no mesmo servidor; prova que a cópia
-externa existe, é liberada e abre o backup, não a restauração em outra máquina.
+completa 9.818 testes e CI do projeto aprovados). Publicada e provada em 05/12 (§5.1).
+
+### 5.1 Recuperação com a chave externa — provada (05/12/2026, 02:08–02:41 UTC)
+
+| Etapa | Evidência |
+|---|---|
+| Revisão do código | A chave em escrow só é liberada ao agente autenticado do próprio servidor (rota de agente, auditada, com chave de emergência); com `escrow_required` o arquivo local e o cache não são lidos; falha do escrow reprova o drill; o painel reprova (`chave_nao_veio_do_escrow`) se o agente não provar a origem |
+| Backup do HostPanel antes | Banco do control plane `98030a6b…`, 805 MB, cópia no S3, SHA-256 conferido (2.850 entradas) |
+| CI | Docker local, perfil release, no commit da merge `e945e98d` (install, typecheck, unitários, segurança): aprovado, evidência assinada |
+| Painel | Merge da #369 em `e945e98d`; Worker publicado da `main` (versão `7f5c35b4…`, varredura de segredos do bundle aprovada). Volta: `wrangler rollback 8b3a2654-d5d4-41cd-a31b-1e917f7a3743` (commit `f2aa25f`) |
+| Agente do servidor | Só `pgvps/backup.mjs` trocado (SHA-256 igual ao da `main`), sintaxe e import conferidos, serviço reiniciado, heartbeat ok. Volta: cópia anterior em `agent.bak-0.21.2-202612050239-pr369` |
+| Drill | Job `0d46a21f…` do backup `2d5e6c05…` com `keySource: "escrow"`: **`result.restore.keySource = "control-plane-escrow"`**, política `escrow_required`, artefato da cópia externa (SHA-256 igual ao do backup), `pg_restore` saída 0 sem avisos, **130 tabelas e 75.465 linhas esperadas e obtidas**, impressão confere, banco descartável removido, veredito aprovado |
+| Produção | Nenhuma restauração nem escrita: 32 OS, 3 contratos, 6 planos ativos, 92 migrations, 0 OS alteradas na última hora, banco sem reinício; API do Téchne Care no ar; containers dos outros serviços do servidor inalterados |
+
+Limite: o drill roda no mesmo servidor. Prova que a cópia externa da chave existe, é liberada só ao agente e abre o
+backup sem o arquivo local; a restauração completa em outra máquina não foi ensaiada. A chave liberada fica em cache
+protegido (600) no próprio servidor, como já acontecia nas liberações anteriores.
 
 ## 6. Estado da produção
 
@@ -143,7 +155,7 @@ faturamento/cobrança. Nada disso foi implementado.
 | Risco | Ação |
 |---|---|
 | Pacote do campo sem paginação (500 OS; ativos 2.000) | Hoje o máximo é 15 por pessoa. Paginação exige mudar o protocolo de sincronização (cursor por página, marca só depois da última); registrado como item separado, fora desta fase |
-| Recuperação só com a chave externa não provada | Publicar a PR #369 do HostPanel e rodar o drill com `keySource: "escrow"` (autorização própria) |
+| Recuperação completa em outra máquina não ensaiada (a chave externa já foi provada no drill, §5.1) | Ensaiar num servidor novo quando houver janela; não bloqueia a homologação |
 | Estorno de movimento de estoque segue a visibilidade do almoxarifado, não o setor da OS | Regra existente do estoque; decidir na homologação se deve mudar |
 | PR #33 (animações da apresentação) | Mantida aberta: decisão de produto |
 
