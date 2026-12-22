@@ -59,7 +59,8 @@ type Next = (err?: unknown) => void;
  * armadilha para a próxima rota com um segmento desses no meio. `q/:token` fica
  * fora do prefixo `v1` (bootstrap.ts).
  */
-export const PUBLIC_PATH = /^\/(v1\/)?(health(\/|$)|auth\/(config|login|logout)$|me\/organizations$)|^\/q\//;
+export const PUBLIC_PATH =
+  /^\/(v1\/)?(health(\/|$)|auth\/(config|login|logout|password|password\/first-access)$|me\/organizations$)|^\/q\//;
 
 export function createContextMiddleware(resolver: ContextResolver, logger: StructuredLogger) {
   return async function contextMiddleware(req: AuroraRequest, _res: unknown, next: Next): Promise<void> {

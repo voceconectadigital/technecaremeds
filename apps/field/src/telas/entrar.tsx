@@ -23,7 +23,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Button, Card, Field, Input, Logo, PasswordInput } from '@aurora/ui';
+import { Button, Card, Field, Input, Logo, PasswordInput, FormularioDeSenha } from '@aurora/ui';
 import { useSession, MARCA } from '@aurora/app-kit';
 import { API } from '../campo';
 import { lembrarUsuario } from '../identidade';
@@ -46,6 +46,12 @@ export function EntrarPage() {
   /** Depois da senha: mais de uma organização → a pessoa escolhe. */
   const [opcoes, setOpcoes] = useState<Organizacao[] | null>(null);
 
+  /** Senha temporária: troca aqui, antes de existir sessão no aparelho. */
+  const [temporaria, setTemporaria] = useState(false);
+  const [erroDaTroca, setErroDaTroca] = useState<{ campo?: string | undefined; mensagem: string } | null>(
+    null
+  );
+
   useEffect(() => {
     let vivo = true;
     fetch(`${API}/auth/config`)
@@ -67,14 +73,25 @@ export function EntrarPage() {
     void navigate({ to: '/' });
   }
 
-  async function entrarComSenha(limpo: string) {
+  async function entrarComSenha(limpo: string, senhaNova?: string) {
     setEnviando(true);
+    setErroDaTroca(null);
     try {
-      const r = await fetch(`${API}/auth/login`, {
+      const r = await fetch(`${API}/auth/${senhaNova ? 'password/first-access' : 'login'}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: limpo, senha }),
+        body: JSON.stringify(
+          senhaNova ? { email: limpo, senha_atual: senha, senha_nova: senhaNova } : { email: limpo, senha }
+        ),
       });
+      if (r.status === 403) {
+        const problema = (await r.json().catch(() => ({}))) as { code?: string };
+        if (problema.code === 'password_change_required') return setTemporaria(true);
+      }
+      if (senhaNova && r.status === 422) {
+        const problema = (await r.json()) as { message: string; details?: { field?: string } };
+        return setErroDaTroca({ campo: problema.details?.field, mensagem: problema.message });
+      }
       if (r.status === 401) {
         setErro('E-mail ou senha não conferem.');
         return;
@@ -88,6 +105,7 @@ export function EntrarPage() {
         return;
       }
       const { token } = (await r.json()) as { token: string };
+      setTemporaria(false);
       // QUEM entrou, antes de a sessão existir: a fila carimba e confere o dono
       // de cada comando por isto (ver `Identidade` em `fila.ts`).
       lembrarUsuario(limpo);
@@ -152,7 +170,25 @@ export function EntrarPage() {
             </p>
           </header>
 
-          {opcoes ? (
+          {temporaria ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-sm font-semibold text-text">
+                Sua senha é temporária. Defina a sua para entrar.
+              </p>
+              {erro && (
+                <p role="alert" className="rounded-control bg-bad-soft px-3 py-2 text-sm text-bad-text">
+                  {erro}
+                </p>
+              )}
+              <FormularioDeSenha
+                minima={12}
+                botao="Salvar e entrar"
+                enviando={enviando}
+                erro={erroDaTroca}
+                onEnviar={({ nova }) => void entrarComSenha(email.trim().toLowerCase(), nova)}
+              />
+            </div>
+          ) : opcoes ? (
             <div className="flex flex-col gap-3">
               <p className="text-sm font-semibold text-text">Por qual organização você vai atender hoje?</p>
               <ul className="flex flex-col gap-2">

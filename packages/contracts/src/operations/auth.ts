@@ -87,7 +87,44 @@ export const authLogin = defineOperation({
   status: 200,
   body: LoginInput,
   response: LoginResult,
-  errors: ['unauthenticated', 'rate_limited'],
+  errors: ['unauthenticated', 'password_change_required', 'rate_limited'],
+});
+
+/* -------------------------------------------------------------------------- */
+
+export const PasswordChangeInput = z.object({
+  senha_atual: z.string().min(1).max(200),
+  senha_nova: z.string().min(1).max(200),
+});
+
+export const authChangePassword = defineOperation({
+  operationId: 'auth.changePassword',
+  method: 'POST',
+  path: '/auth/password',
+  summary: 'Trocar a própria senha',
+  description:
+    'Exige o token de sessão e a senha atual. Encerra todas as sessões da conta e devolve uma nova. ' +
+    'Fica fora do contexto de organização: a senha é da conta, e não do vínculo.',
+  public: true,
+  status: 200,
+  body: PasswordChangeInput,
+  response: LoginResult,
+  errors: ['unauthenticated', 'conflict', 'rate_limited'],
+});
+
+export const authFirstAccess = defineOperation({
+  operationId: 'auth.firstAccess',
+  method: 'POST',
+  path: '/auth/password/first-access',
+  summary: 'Primeiro acesso: trocar a senha temporária e entrar',
+  description:
+    'Só aceita conta com senha temporária. Qualquer outra recusa é a mesma do login, para não revelar ' +
+    'o cadastro.',
+  public: true,
+  status: 200,
+  body: PasswordChangeInput.extend({ email: Email }),
+  response: LoginResult,
+  errors: ['unauthenticated', 'conflict', 'rate_limited'],
 });
 
 /* -------------------------------------------------------------------------- */

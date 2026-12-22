@@ -29,6 +29,9 @@ import {
   gerarTokenDeSessao,
   resumoDoToken,
   pareceTokenDeSessao,
+  conferirForcaDaSenha,
+  ValidationError,
+  NotFoundError,
   newId,
 } from '@aurora/domain';
 import { withPlatformSession, type Database, type SqlClient } from './client';
@@ -52,7 +55,7 @@ export interface SessaoAberta {
 }
 
 /** Recusa que a rota precisa distinguir para responder direito. */
-export type MotivoDeRecusa = 'credencial_invalida' | 'conta_bloqueada';
+export type MotivoDeRecusa = 'credencial_invalida' | 'conta_bloqueada' | 'troca_obrigatoria';
 
 export interface RecusaDeLogin {
   readonly motivo: MotivoDeRecusa;
@@ -74,6 +77,85 @@ function comoData(v: string | Date | null | undefined): Date | null {
   return v instanceof Date ? v : new Date(v);
 }
 
+type Conferencia = { linha: LinhaDeCredencial } | RecusaDeLogin;
+
+/**
+ * Confere e-mail e senha, contando a tentativa na conta. É a ÚNICA conferência:
+ * login, troca da própria senha e confirmação do administrador passam por aqui,
+ * e por isso todas obedecem ao mesmo bloqueio progressivo.
+ */
+async function conferir(c: SqlClient, emailBruto: string, senha: string, agora: Date): Promise<Conferencia> {
+  const email = emailBruto.trim().toLowerCase();
+  /*
+   * O e-mail vazio nem chega ao banco. Não é otimização: `credencial_por_email('')`
+   * é uma consulta perfeitamente válida que devolve zero linhas, e deixá-la
+   * passar gastaria uma ida ao banco por requisição de um laço de shell.
+   */
+  if (!email || !senha) return { motivo: 'credencial_invalida' };
+
+  const [linha] = await c.query<LinhaDeCredencial>('SELECT * FROM aurora.credencial_por_email($1)', [email]);
+
+  if (!linha) {
+    /*
+     * CONTA INEXISTENTE AINDA PAGA O CUSTO DO `scrypt`.
+     *
+     * Sem isto, a resposta para um e-mail sem conta volta em 1 ms e a resposta
+     * para senha errada volta em 100 ms — e a diferença enumera o cadastro
+     * inteiro sem precisar acertar nenhuma senha. O resumo abaixo é de uma
+     * senha impossível, e o trabalho é o mesmo.
+     */
+    await senhaConfere(senha, resumoDeEngodo());
+    return { motivo: 'credencial_invalida' };
+  }
+
+  const bloqueadoAte = comoData(linha.locked_until);
+  if (bloqueadoAte && bloqueadoAte > agora) {
+    // O mesmo custo de `scrypt` da conta inexistente: sem ele, a recusa por
+    // bloqueio voltava em 1 ms e denunciava que o e-mail tem conta.
+    await senhaConfere(senha, resumoDeEngodo());
+    return { motivo: 'conta_bloqueada', liberaEm: bloqueadoAte };
+  }
+
+  if (!(await senhaConfere(senha, linha.password_hash))) {
+    await c.query('SELECT aurora.registrar_tentativa_de_senha($1, false)', [linha.user_id]);
+    return { motivo: 'credencial_invalida' };
+  }
+
+  await c.query('SELECT aurora.registrar_tentativa_de_senha($1, true)', [linha.user_id]);
+  return { linha };
+}
+
+async function senhaETemporaria(c: SqlClient, userId: string): Promise<boolean> {
+  const [r] = await c.query<{ temporaria: boolean }>('SELECT aurora.senha_temporaria($1) AS temporaria', [
+    userId,
+  ]);
+  return r?.temporaria === true;
+}
+
+interface Origem {
+  clientIp?: string | null;
+  userAgent?: string | null;
+}
+
+async function abrir(
+  c: SqlClient,
+  linha: LinhaDeCredencial,
+  origem: Origem,
+  agora: Date
+): Promise<SessaoAberta> {
+  const token = gerarTokenDeSessao();
+  const expiresAt = new Date(agora.getTime() + JANELA_DE_SESSAO_HORAS * 3_600_000);
+  await c.query('SELECT aurora.abrir_sessao($1, $2, $3, $4, $5, $6)', [
+    newId(),
+    linha.user_id,
+    resumoDoToken(token),
+    expiresAt.toISOString(),
+    origem.clientIp ?? null,
+    origem.userAgent ?? null,
+  ]);
+  return { token, expiresAt, user: { id: linha.user_id, email: linha.email, name: linha.name } };
+}
+
 /**
  * Autentica e abre sessão. Uma transação, do começo ao fim.
  *
@@ -93,65 +175,97 @@ export async function abrirSessaoPorSenha(
   }
 ): Promise<SessaoAberta | RecusaDeLogin> {
   const agora = entrada.agora ?? new Date();
-  const email = entrada.email.trim().toLowerCase();
-
-  /*
-   * O e-mail vazio nem chega ao banco. Não é otimização: `credencial_por_email('')`
-   * é uma consulta perfeitamente válida que devolve zero linhas, e deixá-la
-   * passar gastaria uma ida ao banco por requisição de um laço de shell.
-   */
-  if (!email || !entrada.senha) return { motivo: 'credencial_invalida' };
-
   return withPlatformSession(db, async (c: SqlClient) => {
-    const [linha] = await c.query<LinhaDeCredencial>('SELECT * FROM aurora.credencial_por_email($1)', [
-      email,
-    ]);
-
-    if (!linha) {
-      /*
-       * CONTA INEXISTENTE AINDA PAGA O CUSTO DO `scrypt`.
-       *
-       * Sem isto, a resposta para um e-mail sem conta volta em 1 ms e a resposta
-       * para senha errada volta em 100 ms — e a diferença enumera o cadastro
-       * inteiro sem precisar acertar nenhuma senha. O resumo abaixo é de uma
-       * senha impossível, e o trabalho é o mesmo.
-       */
-      await senhaConfere(entrada.senha, resumoDeEngodo());
-      return { motivo: 'credencial_invalida' as const };
-    }
-
-    const bloqueadoAte = comoData(linha.locked_until);
-    if (bloqueadoAte && bloqueadoAte > agora) {
-      // O mesmo custo de `scrypt` da conta inexistente: sem ele, a recusa por
-      // bloqueio voltava em 1 ms e denunciava que o e-mail tem conta.
-      await senhaConfere(entrada.senha, resumoDeEngodo());
-      return { motivo: 'conta_bloqueada' as const, liberaEm: bloqueadoAte };
-    }
-
-    if (!(await senhaConfere(entrada.senha, linha.password_hash))) {
-      await c.query('SELECT aurora.registrar_tentativa_de_senha($1, false)', [linha.user_id]);
-      return { motivo: 'credencial_invalida' as const };
-    }
-
-    await c.query('SELECT aurora.registrar_tentativa_de_senha($1, true)', [linha.user_id]);
-
-    const token = gerarTokenDeSessao();
-    const expiresAt = new Date(agora.getTime() + JANELA_DE_SESSAO_HORAS * 3_600_000);
-    await c.query('SELECT aurora.abrir_sessao($1, $2, $3, $4, $5, $6)', [
-      newId(),
-      linha.user_id,
-      resumoDoToken(token),
-      expiresAt.toISOString(),
-      entrada.clientIp ?? null,
-      entrada.userAgent ?? null,
-    ]);
-
-    return {
-      token,
-      expiresAt,
-      user: { id: linha.user_id, email: linha.email, name: linha.name },
-    };
+    const r = await conferir(c, entrada.email, entrada.senha, agora);
+    if (!('linha' in r)) return r;
+    // Senha temporária não abre sessão: quem a definiu também a conhece.
+    if (await senhaETemporaria(c, r.linha.user_id)) return { motivo: 'troca_obrigatoria' as const };
+    return abrir(c, r.linha, entrada, agora);
   });
+}
+
+/** A senha é a desta conta? Conta a tentativa, e não abre sessão. */
+export async function confirmarSenha(
+  db: Database,
+  entrada: { email: string; senha: string }
+): Promise<boolean> {
+  return withPlatformSession(db, async (c: SqlClient) => {
+    const r = await conferir(c, entrada.email, entrada.senha, new Date());
+    return 'linha' in r;
+  });
+}
+
+/**
+ * A própria pessoa troca a senha, exigindo a atual. Derruba TODAS as sessões e
+ * abre uma nova — quem trocou continua dentro, e mais ninguém.
+ *
+ * `somenteTemporaria` é o primeiro acesso: rota sem sessão, que só serve a quem
+ * tem senha temporária, e recusa o resto como credencial errada.
+ */
+export async function trocarPropriaSenha(
+  db: Database,
+  entrada: {
+    email: string;
+    senhaAtual: string;
+    senhaNova: string;
+    somenteTemporaria?: boolean;
+    clientIp?: string | null;
+    userAgent?: string | null;
+  }
+): Promise<SessaoAberta | RecusaDeLogin> {
+  const agora = new Date();
+  // Duas transações de propósito: a recusa por senha nova fraca não pode desfazer
+  // o registro da tentativa feita na conferência.
+  const r = await withPlatformSession(db, async (c: SqlClient) => {
+    const conferida = await conferir(c, entrada.email, entrada.senhaAtual, agora);
+    if (
+      'linha' in conferida &&
+      entrada.somenteTemporaria &&
+      !(await senhaETemporaria(c, conferida.linha.user_id))
+    ) {
+      return { motivo: 'credencial_invalida' as const };
+    }
+    return conferida;
+  });
+  if (!('linha' in r)) return r;
+
+  const [problema] = conferirForcaDaSenha(entrada.senhaNova, { email: r.linha.email });
+  if (problema) throw new ValidationError(problema.message, { field: 'senha_nova' });
+  if (entrada.senhaNova === entrada.senhaAtual) {
+    throw new ValidationError('A senha nova precisa ser diferente da atual.', { field: 'senha_nova' });
+  }
+
+  const hash = resumirSenha(entrada.senhaNova);
+  return withPlatformSession(db, async (c: SqlClient) => {
+    const [troca] = await c.query<{ ok: boolean }>('SELECT aurora.trocar_propria_senha($1, $2, $3) AS ok', [
+      r.linha.user_id,
+      r.linha.password_hash,
+      hash,
+    ]);
+    if (!troca?.ok) return { motivo: 'credencial_invalida' as const };
+    return abrir(c, r.linha, entrada, agora);
+  });
+}
+
+/**
+ * Redefine SÓ a senha de uma conta que já existe (comando administrativo).
+ *
+ * Não lê nem escreve vínculo, papel, escopo ou situação: é o que impede que
+ * definir a senha de um técnico ou de um usuário do portal o promova.
+ */
+export async function redefinirSenhaPorEmail(
+  db: Database,
+  entrada: { email: string; senha: string }
+): Promise<{ userId: string; name: string }> {
+  const [usuario] = await db.transaction((tx) =>
+    tx.query<{ id: string; name: string }>(
+      'SELECT id, name FROM aurora.users WHERE lower(email) = lower($1) AND deleted_at IS NULL',
+      [entrada.email.trim()]
+    )
+  );
+  if (!usuario) throw new NotFoundError('conta');
+  await definirSenha(db, { userId: usuario.id, senha: entrada.senha });
+  return { userId: usuario.id, name: usuario.name };
 }
 
 /**

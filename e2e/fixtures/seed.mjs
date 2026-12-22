@@ -282,6 +282,12 @@ async function main() {
 
   const db = pgPoolAdapter(pool, 'aurora_app');
 
+  // A única conta com senha da massa: a API de senha do E2E (porta 3321) precisa
+  // de um administrador que consiga entrar. O resto nasce sem credencial.
+  const { definirSenha } = require('../../packages/db/src/index.ts');
+
+  await definirSenha(admin, { userId: E2E.userCoordA, senha: 'senha do admin so do e2e' });
+
   for (const [org, mem, papel, clienteId, nomeCliente] of [
     [E2E.orgA, E2E.memCoordA, 'admin', E2E.clienteA, 'Unidade Central Alfa'],
     [E2E.orgB, E2E.memCoordB, 'admin', E2E.clienteB, 'Unidade Central Beta'],

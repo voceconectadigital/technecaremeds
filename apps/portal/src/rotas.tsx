@@ -23,6 +23,7 @@ import { ChamadosPage, ChamadoPage } from './telas/chamados';
 import { AbrirPage } from './telas/abrir';
 import { DocumentosPage, EquipamentosPage, OrcamentosPage } from './telas/equipamentos';
 import { EntrarPage } from './telas/entrar';
+import { ContaPage } from './telas/conta';
 
 const raiz = createRootRoute({ component: Outlet });
 
@@ -57,6 +58,7 @@ export const routeTree = raiz.addChildren([
   rota('/equipamentos', EquipamentosPage),
   rota('/documentos', DocumentosPage),
   rota('/orcamentos', OrcamentosPage),
+  rota('/conta', ContaPage),
 ]);
 
 export const router = createRouter({ routeTree });

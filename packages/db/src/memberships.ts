@@ -34,6 +34,9 @@ import {
   missingRegistrationForProfession,
   profileOf,
   canChangeAccessState,
+  escalationCheck,
+  conferirForcaDaSenha,
+  resumirSenha,
   type AccessState,
 } from '@aurora/domain';
 import type { TenantSession } from './client';
@@ -394,6 +397,79 @@ async function conferirEscopoConcedido(
   }
 }
 
+const RECUSA_DE_SENHA: Record<string, string> = {
+  propria_conta: 'Para a sua própria conta, use "Alterar minha senha".',
+  titular: 'A senha do titular da organização só o próprio titular troca.',
+  inativo: 'Esta pessoa não está com o acesso ativo. Reative o acesso antes de definir a senha.',
+  outra_organizacao:
+    'Esta pessoa também tem acesso a outra organização. A senha dela não pode ser redefinida por aqui.',
+};
+
+/**
+ * O administrador define uma senha TEMPORÁRIA para alguém da organização.
+ *
+ * Definir a senha de uma conta é poder entrar como ela. Por isso vale a mesma
+ * regra do convite, e mais dura: quem define precisa ter TODAS as permissões do
+ * alvo e um escopo que o contenha. Organização, titular, própria conta e vínculo
+ * em outra organização são conferidos pelo banco (0093).
+ *
+ * Não toca em vínculo, papel, escopo nem situação.
+ */
+export async function definirSenhaTemporaria(
+  session: TenantSession,
+  membershipId: string,
+  senha: string
+): Promise<void> {
+  const [alvo] = await session.query<{
+    email: string;
+    customer_scope: ScopeMode | null;
+    customer_ids: string[] | null;
+    location_scope: ScopeMode | null;
+    location_ids: string[] | null;
+  }>(
+    `SELECT u.email, s.customer_scope::text AS customer_scope, s.customer_ids,
+            s.location_scope::text AS location_scope, s.location_ids
+       FROM aurora.memberships m
+       JOIN aurora.users u ON u.id = m.user_id
+       LEFT JOIN aurora.membership_scopes s ON s.membership_id = m.id
+      WHERE m.id = $1 AND m.deleted_at IS NULL`,
+    [membershipId]
+  );
+  if (!alvo) throw new NotFoundError('vínculo', membershipId);
+
+  const permissoes = await session.query<{ permission_key: string }>(
+    'SELECT * FROM aurora.effective_permissions($1)',
+    [membershipId]
+  );
+  const faltam = escalationCheck(
+    session.context.permissions,
+    permissoes.map((p) => p.permission_key)
+  );
+  if (faltam.length > 0) throw new ForbiddenError(faltam.join(', '));
+  await conferirEscopoConcedido(session, {
+    customerScope: alvo.customer_scope ?? 'all',
+    customerIds: alvo.customer_ids ?? [],
+    locationScope: alvo.location_scope ?? 'all',
+    locationIds: alvo.location_ids ?? [],
+  });
+
+  const [problema] = conferirForcaDaSenha(senha, { email: alvo.email });
+  if (problema) throw new ValidationError(problema.message, { field: 'senha_temporaria' });
+
+  const [r] = await session.query<{ motivo: string }>(
+    'SELECT aurora.definir_senha_temporaria($1, $2) AS motivo',
+    [membershipId, resumirSenha(senha)]
+  );
+  const motivo = r?.motivo ?? 'sem_permissao';
+  if (motivo === 'sem_permissao') throw new ForbiddenError('organization.manage_members');
+  if (motivo === 'nao_encontrado') throw new NotFoundError('vínculo', membershipId);
+  if (motivo !== 'ok')
+    throw new ConflictError(RECUSA_DE_SENHA[motivo] ?? 'Não foi possível definir a senha.');
+
+  // Quem, quando e de quem — e nada da senha.
+  await emitEvent(session, { type: 'member.password_set', aggregateId: membershipId, payload: {} });
+}
+
 /**
  * Suspende um vínculo.
  *
@@ -596,6 +672,8 @@ export interface MemberRow {
   job_title: string | null;
   company_name: string | null;
   has_cpf: boolean;
+  /** `none` | `temporary` | `set` — só a situação; o resumo nunca sai do banco. */
+  credential?: 'none' | 'temporary' | 'set';
 }
 
 export async function listMembers(session: TenantSession): Promise<MemberRow[]> {
@@ -611,9 +689,12 @@ export async function listMembers(session: TenantSession): Promise<MemberRow[]> 
             ) AS roles,
             s.customer_scope::text AS customer_scope,
             s.location_scope::text AS location_scope,
-            m.job_title, m.company_name, (m.cpf IS NOT NULL) AS has_cpf
+            m.job_title, m.company_name, (m.cpf IS NOT NULL) AS has_cpf,
+            CASE WHEN c.temporaria THEN 'temporary' WHEN c.tem_senha THEN 'set' ELSE 'none' END
+              AS credential
        FROM aurora.memberships m
        JOIN aurora.users u ON u.id = m.user_id
+       LEFT JOIN aurora.situacao_de_credenciais() c ON c.user_id = u.id
        LEFT JOIN aurora.membership_scopes s ON s.membership_id = m.id
       WHERE m.deleted_at IS NULL
       ORDER BY m.status, u.name`

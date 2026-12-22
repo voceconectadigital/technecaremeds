@@ -42,6 +42,11 @@ const PORTAL_PORT = 5312;
  * telas da aplicação interna junto.
  */
 const FIELD_PORT = 5313;
+/*
+ * Uma SEGUNDA API, com login por senha. Só os testes de senha falam com ela
+ * (redirecionados no navegador); o resto continua no provedor local.
+ */
+const PASSWORD_API_PORT = 3321;
 
 export default defineConfig({
   testDir: './e2e/specs',
@@ -113,6 +118,21 @@ export default defineConfig({
   ],
 
   webServer: [
+    {
+      command: 'npm run e2e:api',
+      port: PASSWORD_API_PORT,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env: {
+        DATABASE_URL,
+        NODE_ENV: 'test',
+        AURORA_PORT: String(PASSWORD_API_PORT),
+        AURORA_LOG_LEVEL: 'error',
+        AURORA_AUTH_PROVIDER: 'password',
+        AURORA_DB_APP_ROLE: 'aurora_app',
+        AURORA_CORS_ORIGINS: `http://localhost:${WEB_PORT},http://localhost:${PORTAL_PORT},http://localhost:${FIELD_PORT}`,
+      },
+    },
     {
       command: 'npm run e2e:api',
       port: API_PORT,

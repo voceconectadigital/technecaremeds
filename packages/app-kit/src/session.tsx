@@ -32,6 +32,8 @@ export interface SessionState {
   token: string | null;
   organizationId: string | null;
   signIn(token: string): void;
+  /** Mesma pessoa, token novo (trocou a senha): a organização escolhida continua. */
+  renewToken(token: string): void;
   signOut(): void;
   chooseOrganization(id: string): void;
 }
@@ -53,6 +55,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setOrganizationId(null);
   }, []);
 
+  const renewToken = useCallback((novo: string) => {
+    gravar(CHAVE_TOKEN, novo);
+    setToken(novo);
+  }, []);
+
   const signOut = useCallback(() => {
     gravar(CHAVE_TOKEN, null);
     gravar(CHAVE_ORG, null);
@@ -66,8 +73,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const valor = useMemo<SessionState>(
-    () => ({ token, organizationId, signIn, signOut, chooseOrganization }),
-    [token, organizationId, signIn, signOut, chooseOrganization]
+    () => ({ token, organizationId, signIn, renewToken, signOut, chooseOrganization }),
+    [token, organizationId, signIn, renewToken, signOut, chooseOrganization]
   );
 
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
