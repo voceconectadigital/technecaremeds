@@ -24,12 +24,14 @@
 (+ `operator`, `manager`) · **2208 testes de unidade/HTTP** (32 pulados sem PostgreSQL real) ·
 **121 testes de navegador** (32 arquivos)
 
-> **Gestão de credenciais (22/12/2026, branch `fix/gestao-de-credenciais`; SEM merge, SEM deploy, `0093` NÃO aplicada no
-> remoto).** Migration mais recente: `0093_gestao_de_credenciais.sql` (só aditiva). Procedimento e limites:
+> **Gestão de credenciais (22/12/2026, PR #64, merge `aebbff9`; PUBLICADA em API, workers, sistema, portal e campo;
+> produção com 93 migrations).** Relatório: `docs/auditoria/RELATORIO_GESTAO_DE_CREDENCIAIS_2026-12-22.md`.
+> Migration mais recente: `0093_gestao_de_credenciais.sql` (só aditiva). Procedimento e limites:
 > `docs/SENHAS-E-ACESSOS.md`. Corrigido: `admin:criar` dava `admin` a qualquer conta existente (agora a criação recusa e
 > `--redefinir-senha` só grava a senha). Novo: senha temporária pelo administrador, troca obrigatória no primeiro acesso,
 > troca da própria senha nos três apps, situação da senha em Usuários.
-> Publicar: API (migra a `0093`) **antes** dos fronts.
+> Falta: homologação com login (roteiro na §6 do relatório). Volta: API `2a10ce6`, sistema `362eebb`, portal e campo
+> `2a10ce6`; a `0093` pode ficar.
 
 > **Respostas do Anderson de 24/11/2026 + vídeo do assistente de planos de 13/11/2026 (branch
 > `feat/conclusao-anderson-2026-11-24`; SEM merge, SEM deploy, `0092` NÃO aplicada no remoto):**
@@ -2090,7 +2092,7 @@ Não conclua que existe porque os documentos do cliente descrevem.
 | **Sem transporte de notificação** | Fila de saída nunca entrega; entrega fica `pending` | deliberado | decisão de canal | Um "enviado" falso some sem rastro — por isso não foi simulado |
 | **MFA inexistente** | `mfa_enabled` sempre `false` | 🔒 BLOQUEADO — CLIENTE/INFRA | escolha do provedor de identidade | §7 — não inventar TOTP próprio sem a decisão |
 | **Recuperação de senha por e-mail** | Esquecida a senha, depende do administrador (tela Usuários) | aberto | transporte de e-mail | `docs/SENHAS-E-ACESSOS.md` |
-| **E2E do login por senha** | Coberto no navegador desde a `0093`: `e2e/specs/senha.spec.ts`, `portal-senha.spec.ts` e `campo-senha.spec.ts` (liberação pelo administrador, primeiro acesso no sistema, portal e campo) | resolvido na branch `fix/gestao-de-credenciais` | — | — |
+| **E2E do login por senha** | Coberto no navegador desde a `0093`: `e2e/specs/senha.spec.ts`, `portal-senha.spec.ts` e `campo-senha.spec.ts` (liberação pelo administrador, primeiro acesso no sistema, portal e campo) | resolvido (PR #64) | — | — |
 | **Supabase remoto** | Projeto "Aurora CMMS" contaminado; nenhuma operação remota possível | 🔒 | recuperar/recriar + registrar destino | §11 |
 | **Versão da API em produção invisível** | A API de produção não expõe o commit em execução; publicar front exige confirmar a API com o responsável | aberto | endpoint de versão (ex.: `/v1/health/version`) | §27 |
 | **Automações e notificações não ligadas** | `runAutomations` só roda em teste; `EventSink` é log; regra `schedule` sem motor; nenhum transporte | aberto | decisão de ligar + canal | §18 |
