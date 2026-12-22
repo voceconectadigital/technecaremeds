@@ -628,7 +628,7 @@ export function IncluirEquipamentos({
                   modelos={modelos}
                   todosModelos={opcoes?.templates ?? []}
                   hoje={hoje}
-                  temMesmaCategoria={false}
+                  iguaisSemEscolha={0}
                   onEscolher={(m) =>
                     setEscolhas((at) => ({
                       ...at,

@@ -76,6 +76,8 @@ export interface EscolhaDoEquipamento {
   principal: string;
   adicionais: string[];
   data: string;
+  /** Nome do equipamento de onde o atalho copiou. Some assim que a pessoa mexe na escolha. */
+  copiadoDe?: string;
 }
 
 const PASSOS = [
@@ -166,6 +168,51 @@ export function faltasDosEquipamentos(
     }
   }
   return faltas;
+}
+
+/**
+ * Os equipamentos que o atalho pode preencher a partir de `origem`: mesma categoria E mesmo modelo,
+ * e ainda sem nada definido.
+ *
+ * O modelo conta porque a categoria não separa tipologias: ventilador de UTI e de transporte são os
+ * dois "Ventilador pulmonar" e têm checklists diferentes (Anderson, 26/11/2026). Sem modelo no
+ * cadastro não há como saber se são iguais, e o atalho não propaga.
+ */
+export function iguaisSemEscolha(
+  origem: AssetRow,
+  alvo: readonly AssetRow[],
+  escolhas: Record<string, EscolhaDoEquipamento>,
+  educacao: boolean
+): AssetRow[] {
+  if (!origem.asset_category_id || !origem.asset_model_id) return [];
+  return alvo.filter((a) => {
+    if (a.id === origem.id) return false;
+    if (a.asset_category_id !== origem.asset_category_id || a.asset_model_id !== origem.asset_model_id)
+      return false;
+    const e = escolhas[a.id];
+    return educacao ? !e?.data : !e?.principal && (e?.adicionais.length ?? 0) === 0;
+  });
+}
+
+/** Copia a escolha de `origem` para os iguais ainda sem escolha. Nunca troca o que já foi definido. */
+export function aplicarAosIguais(
+  origem: AssetRow,
+  alvo: readonly AssetRow[],
+  escolhas: Record<string, EscolhaDoEquipamento>,
+  educacao: boolean
+): Record<string, EscolhaDoEquipamento> {
+  const e = escolhas[origem.id];
+  if (!e || (educacao ? !e.data : !e.principal)) return escolhas;
+  const novo = { ...escolhas };
+  for (const a of iguaisSemEscolha(origem, alvo, escolhas, educacao)) {
+    novo[a.id] = {
+      principal: e.principal,
+      adicionais: [...e.adicionais],
+      data: e.data,
+      copiadoDe: origem.name,
+    };
+  }
+  return novo;
 }
 
 export function NovoPlanoDialog({
@@ -297,22 +344,13 @@ export function NovoPlanoDialog({
   function escolher(id: string, mudanca: Partial<EscolhaDoEquipamento>) {
     setEscolhas((atual) => ({
       ...atual,
-      [id]: { principal: '', adicionais: [], data: '', ...atual[id], ...mudanca },
+      [id]: { principal: '', adicionais: [], data: '', ...atual[id], ...mudanca, copiadoDe: undefined },
     }));
   }
 
-  /** Aplica a escolha de um equipamento aos da mesma categoria (só onde ainda não há escolha). */
+  /** Aplica a escolha de um equipamento aos da mesma categoria e modelo, só onde ainda não há escolha. */
   function aplicarNaCategoria(origem: AssetRow) {
-    const e = escolhas[origem.id];
-    if (!e) return;
-    setEscolhas((atual) => {
-      const novo = { ...atual };
-      for (const a of alvo) {
-        if (a.id === origem.id || a.asset_category_id !== origem.asset_category_id) continue;
-        novo[a.id] = { principal: e.principal, adicionais: [...e.adicionais], data: e.data };
-      }
-      return novo;
-    });
+    setEscolhas((atual) => aplicarAosIguais(origem, alvo, atual, educacao));
   }
 
   function podeAvancar(): string | null {
@@ -341,6 +379,13 @@ export function NovoPlanoDialog({
   async function concluir() {
     setErro(null);
     if (nome.trim().length < 3) return setErro('Dê um nome ao plano (3+ letras).');
+    // A lista do setor pode ter mudado depois do passo Procedimentos: nada é criado com escolha faltando.
+    if (faltas.size > 0) {
+      const nomes = alvo.filter((a) => faltas.has(a.id)).map((a) => a.name);
+      return setErro(
+        `Volte ao passo Procedimentos: falta ${educacao ? 'a data' : 'o procedimento'} de ${nomes.join(', ')}.`
+      );
+    }
     try {
       const r = (await criar.mutateAsync({
         body: {
@@ -695,9 +740,7 @@ export function NovoPlanoDialog({
                   modelos={modelos}
                   todosModelos={todosModelos}
                   hoje={hoje}
-                  temMesmaCategoria={alvo.some(
-                    (b) => b.id !== a.id && b.asset_category_id === a.asset_category_id
-                  )}
+                  iguaisSemEscolha={iguaisSemEscolha(a, alvo, escolhas, educacao).length}
                   onEscolher={(m) => escolher(a.id, m)}
                   onAplicarNaCategoria={() => aplicarNaCategoria(a)}
                 />
@@ -832,7 +875,12 @@ export function NovoPlanoDialog({
                   const e = escolhas[a.id];
                   return (
                     <tr key={a.id} className="border-t border-border-subtle">
-                      <td className="py-1.5 pr-3 text-text">{a.name}</td>
+                      <td className="py-1.5 pr-3 text-text">
+                        {a.name}
+                        <span className="block text-xs text-muted">
+                          {[a.category_name, a.model_name].filter(Boolean).join(' · ')}
+                        </span>
+                      </td>
                       <td className="py-1.5 text-muted">
                         {educacao
                           ? dataBr(e?.data ?? '')
@@ -840,6 +888,11 @@ export function NovoPlanoDialog({
                               .filter(Boolean)
                               .map((k) => tituloDe(k!))
                               .join(' + ')}
+                        {e?.copiadoDe && (
+                          <span className="block text-xs text-warn-text">
+                            Preenchido pelo atalho, igual a {e.copiadoDe}. Confira.
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -862,7 +915,7 @@ export function NovoPlanoDialog({
 /**
  * Uma linha do passo Procedimentos: o equipamento, o procedimento principal
  * (do tipo do plano), o "+" dos adicionais (qualquer tipo publicado) e o atalho
- * para a mesma categoria. Na educação continuada, a data no lugar do procedimento.
+ * para os iguais (categoria e modelo) ainda sem escolha. Na educação continuada, a data no lugar do procedimento.
  */
 export function LinhaDoEquipamento({
   ativo,
@@ -873,7 +926,7 @@ export function LinhaDoEquipamento({
   modelos,
   todosModelos,
   hoje,
-  temMesmaCategoria,
+  iguaisSemEscolha: iguais,
   onEscolher,
   onAplicarNaCategoria,
 }: {
@@ -885,7 +938,8 @@ export function LinhaDoEquipamento({
   modelos: FormOptions['templates'];
   todosModelos: FormOptions['templates'];
   hoje: string;
-  temMesmaCategoria: boolean;
+  /** Quantos equipamentos de mesma categoria e modelo ainda não têm escolha. Zero esconde o atalho. */
+  iguaisSemEscolha: number;
   onEscolher: (m: Partial<EscolhaDoEquipamento>) => void;
   onAplicarNaCategoria: () => void;
 }) {
@@ -954,9 +1008,10 @@ export function LinhaDoEquipamento({
             )}
           </>
         )}
-        {pronto && temMesmaCategoria && (
+        {pronto && iguais > 0 && (
           <Button size="sm" variant="ghost" onClick={onAplicarNaCategoria}>
-            Aplicar a todos de {ativo.category_name}
+            Aplicar aos demais {[ativo.category_name, ativo.model_name].filter(Boolean).join(' ')} sem{' '}
+            {educacao ? 'data' : 'procedimento'} ({iguais})
           </Button>
         )}
       </div>
