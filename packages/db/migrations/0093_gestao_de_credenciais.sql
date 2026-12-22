@@ -7,7 +7,12 @@
 -- dono do banco (comando administrativo). A API ganha funções de consulta fixa.
 --
 -- SENHA TEMPORÁRIA: quem a definiu a conhece. Por isso ela não abre sessão — só
--- serve para escolher a definitiva.
+-- serve para escolher a definitiva — e vence em 24 horas. `temporary_expires_at`
+-- vazio é senha DEFINITIVA, que não vence: é o caso de toda conta que já existe.
+--
+-- `abrir_sessao` recusa conta com senha temporária NO BANCO. A API anterior não
+-- conhece a senha temporária: sem isto, voltar a ela depois de publicar faria a
+-- temporária, vencida ou não, entrar como senha comum.
 --
 -- A CONTA É GLOBAL (uma pessoa, várias organizações). Deixar o administrador de
 -- A redefinir a senha de quem também tem vínculo em B entregaria B a A. A função
@@ -19,7 +24,7 @@
 -- =============================================================================
 
 ALTER TABLE aurora.user_credentials
-  ADD COLUMN IF NOT EXISTS must_change boolean NOT NULL DEFAULT false;
+  ADD COLUMN IF NOT EXISTS temporary_expires_at timestamptz;
 
 GRANT SELECT ON aurora.memberships TO aurora_auth;
 CREATE POLICY memberships_auth_read ON aurora.memberships FOR SELECT TO aurora_auth USING (true);
@@ -37,7 +42,7 @@ BEGIN
   ON CONFLICT (user_id) DO UPDATE
      SET password_hash = EXCLUDED.password_hash,
          password_set_at = now(),
-         must_change = false,
+         temporary_expires_at = NULL,
          failed_attempts = 0,
          locked_until = NULL,
          updated_at = now();
@@ -48,17 +53,47 @@ BEGIN
 END
 $$;
 
+CREATE OR REPLACE FUNCTION aurora.abrir_sessao(
+  p_id            uuid,
+  p_user_id       uuid,
+  p_token_sha256  text,
+  p_expires_at    timestamptz,
+  p_client_ip     text,
+  p_user_agent    text
+)
+RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = aurora, pg_catalog
+AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM aurora.user_credentials
+     WHERE user_id = p_user_id AND temporary_expires_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'senha temporária não abre sessão' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  INSERT INTO aurora.user_sessions
+    (id, user_id, token_sha256, expires_at, client_ip, user_agent)
+  VALUES
+    (p_id, p_user_id, p_token_sha256, p_expires_at, p_client_ip, p_user_agent);
+END
+$$;
+
+/** 'valida', 'vencida', ou vazio quando a senha é definitiva. */
 CREATE OR REPLACE FUNCTION aurora.senha_temporaria(p_user_id uuid)
-RETURNS boolean
+RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = aurora, pg_catalog
 AS $$
-  SELECT coalesce((SELECT must_change FROM aurora.user_credentials WHERE user_id = p_user_id), false)
+  SELECT CASE WHEN temporary_expires_at > now() THEN 'valida' ELSE 'vencida' END
+    FROM aurora.user_credentials
+   WHERE user_id = p_user_id AND temporary_expires_at IS NOT NULL
 $$;
 
 /**
  * A própria pessoa troca a senha. Compara-e-grava: só troca se o resumo ainda é
- * o que a aplicação acabou de conferir com a senha atual.
+ * o que a aplicação acabou de conferir com a senha atual, e se não é uma
+ * temporária vencida.
  */
 CREATE OR REPLACE FUNCTION aurora.trocar_propria_senha(p_user_id uuid, p_hash_anterior text, p_hash_novo text)
 RETURNS boolean
@@ -69,11 +104,12 @@ BEGIN
   UPDATE aurora.user_credentials
      SET password_hash = p_hash_novo,
          password_set_at = now(),
-         must_change = false,
+         temporary_expires_at = NULL,
          failed_attempts = 0,
          locked_until = NULL,
          updated_at = now()
-   WHERE user_id = p_user_id AND password_hash = p_hash_anterior;
+   WHERE user_id = p_user_id AND password_hash = p_hash_anterior
+     AND (temporary_expires_at IS NULL OR temporary_expires_at > now());
   IF NOT FOUND THEN
     RETURN false;
   END IF;
@@ -86,7 +122,7 @@ END
 $$;
 
 /**
- * O administrador define uma senha TEMPORÁRIA para um vínculo da organização
+ * O administrador define uma senha TEMPORÁRIA, válida por 24 horas, para um vínculo da organização
  * corrente. Organização e autor saem do contexto da transação, e não de
  * parâmetro. Devolve o motivo da recusa, ou 'ok'.
  */
@@ -136,12 +172,12 @@ BEGIN
     RETURN 'outra_organizacao';
   END IF;
 
-  INSERT INTO aurora.user_credentials (user_id, password_hash, must_change)
-       VALUES (v_alvo.user_id, p_hash, true)
+  INSERT INTO aurora.user_credentials (user_id, password_hash, temporary_expires_at)
+       VALUES (v_alvo.user_id, p_hash, now() + interval '24 hours')
   ON CONFLICT (user_id) DO UPDATE
      SET password_hash = EXCLUDED.password_hash,
          password_set_at = now(),
-         must_change = true,
+         temporary_expires_at = EXCLUDED.temporary_expires_at,
          failed_attempts = 0,
          locked_until = NULL,
          updated_at = now();
@@ -153,13 +189,14 @@ BEGIN
 END
 $$;
 
-/** Quem, na organização corrente, tem senha — e se ela é temporária. Nunca o resumo. */
+/** Quem, na organização corrente, tem senha — e se ela é temporária ou venceu. Nunca o resumo. */
 CREATE OR REPLACE FUNCTION aurora.situacao_de_credenciais()
-RETURNS TABLE (user_id uuid, tem_senha boolean, temporaria boolean)
+RETURNS TABLE (user_id uuid, tem_senha boolean, temporaria boolean, vencida boolean)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = aurora, pg_catalog
 AS $$
-  SELECT m.user_id, c.user_id IS NOT NULL, coalesce(c.must_change, false)
+  SELECT m.user_id, c.user_id IS NOT NULL, c.temporary_expires_at IS NOT NULL,
+         coalesce(c.temporary_expires_at <= now(), false)
     FROM aurora.memberships m
     LEFT JOIN aurora.user_credentials c ON c.user_id = m.user_id
    WHERE m.organization_id = nullif(current_setting('aurora.organization_id', true), '')::uuid

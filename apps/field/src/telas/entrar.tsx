@@ -85,8 +85,11 @@ export function EntrarPage() {
         ),
       });
       if (r.status === 403) {
-        const problema = (await r.json().catch(() => ({}))) as { code?: string };
+        const problema = (await r.json().catch(() => ({}))) as { code?: string; message?: string };
         if (problema.code === 'password_change_required') return setTemporaria(true);
+        if (problema.code === 'temporary_password_expired' && problema.message) {
+          return setErro(problema.message);
+        }
       }
       if (senhaNova && r.status === 422) {
         const problema = (await r.json()) as { message: string; details?: { field?: string } };

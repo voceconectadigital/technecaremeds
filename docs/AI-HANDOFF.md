@@ -661,7 +661,9 @@ Pelo administrador: `POST /v1/organizations/current/members/:id/password` (pede 
   A API usa funções estreitas da `0093`: `trocar_propria_senha` (compara o resumo anterior) e
   `definir_senha_temporaria` (organização e autor saem do contexto; recusa própria conta, titular, inativo e vínculo em
   outra organização). Permissões e escopo do alvo: `definirSenhaTemporaria` (`memberships.ts`).
-- **Senha temporária nunca abre sessão** (403 `password_change_required`).
+- **Senha temporária nunca abre sessão** (403 `password_change_required`) e vence em 24 h (403
+  `temporary_password_expired`). `user_credentials.temporary_expires_at` vazio = definitiva. `abrir_sessao` também recusa
+  no banco, para a API anterior não a aceitar num rollback.
 
 ### Sessão no cliente
 

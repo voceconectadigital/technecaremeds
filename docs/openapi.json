@@ -34,6 +34,7 @@
               "unauthenticated",
               "forbidden",
               "password_change_required",
+              "temporary_password_expired",
               "not_found",
               "conflict",
               "validation_failed",
@@ -5404,7 +5405,7 @@
       "post": {
         "operationId": "auth.firstAccess",
         "summary": "Primeiro acesso: trocar a senha temporária e entrar",
-        "description": "Só aceita conta com senha temporária. Qualquer outra recusa é a mesma do login, para não revelar o cadastro.",
+        "description": "Só aceita conta com senha temporária dentro das 24 horas. Qualquer outra recusa é a mesma do login, para não revelar o cadastro.",
         "tags": [
           "Auth"
         ],
@@ -40882,7 +40883,7 @@
       "post": {
         "operationId": "members.setPassword",
         "summary": "Define ou redefine a senha temporária de uma pessoa",
-        "description": "Exige a senha de quem está redefinindo. A senha definida é temporária: não abre sessão, só permite escolher a definitiva no primeiro acesso, e derruba as sessões anteriores. Recusada para a própria conta, para o titular, para quem tem permissão ou escopo maior que o seu e para quem também tem vínculo em outra organização. Não altera vínculo, papel nem escopo.",
+        "description": "Exige a senha de quem está redefinindo. A senha definida é temporária: vence em 24 horas, não abre sessão, só permite escolher a definitiva no primeiro acesso, e derruba as sessões anteriores. Recusada para a própria conta, para o titular, para quem tem permissão ou escopo maior que o seu e para quem também tem vínculo em outra organização. Não altera vínculo, papel nem escopo.",
         "tags": [
           "Members"
         ],
@@ -41590,6 +41591,7 @@
                       "enum": [
                         "none",
                         "temporary",
+                        "expired",
                         "set"
                       ]
                     },
@@ -42123,6 +42125,7 @@
                             "enum": [
                               "none",
                               "temporary",
+                              "expired",
                               "set"
                             ]
                           }

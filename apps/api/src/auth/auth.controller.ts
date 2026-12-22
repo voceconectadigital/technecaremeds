@@ -37,6 +37,7 @@ import {
   UnauthenticatedError,
   RateLimitedError,
   PasswordChangeRequiredError,
+  TemporaryPasswordExpiredError,
   ConflictError,
   ValidationError,
   SENHA_MINIMA,
@@ -121,6 +122,10 @@ export class AuthController {
     if ('motivo' in resultado && resultado.motivo === 'troca_obrigatoria') {
       this.limiter.perdoarFalha(origem);
       throw new PasswordChangeRequiredError();
+    }
+    if ('motivo' in resultado && resultado.motivo === 'temporaria_vencida') {
+      this.limiter.perdoarFalha(origem);
+      throw new TemporaryPasswordExpiredError();
     }
 
     if ('motivo' in resultado) {
@@ -211,6 +216,7 @@ export class AuthController {
         userAgent: req.header('user-agent') ?? null,
       })
     );
+    if ('motivo' in r && r.motivo === 'temporaria_vencida') throw new TemporaryPasswordExpiredError();
     if ('motivo' in r) {
       throw new UnauthenticatedError(
         'E-mail ou senha não conferem. Depois de várias tentativas, a entrada fica bloqueada por alguns minutos.'

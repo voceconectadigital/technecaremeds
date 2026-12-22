@@ -71,8 +71,8 @@ export const Member = z.object({
   company_name: z.string().nullable().optional(),
   /** Só a presença: o CPF em si sai apenas na ficha da pessoa. */
   has_cpf: z.boolean().optional(),
-  /** Situação da senha: sem senha, temporária (troca no primeiro acesso) ou definida. */
-  credential: z.enum(['none', 'temporary', 'set']).optional(),
+  /** Situação da senha: sem senha, temporária (troca no primeiro acesso), temporária vencida ou definida. */
+  credential: z.enum(['none', 'temporary', 'expired', 'set']).optional(),
 });
 export type Member = z.infer<typeof Member>;
 
@@ -228,8 +228,8 @@ export const membersSetPassword = defineOperation({
   path: '/organizations/current/members/:id/password',
   summary: 'Define ou redefine a senha temporária de uma pessoa',
   description:
-    'Exige a senha de quem está redefinindo. A senha definida é temporária: não abre sessão, só permite ' +
-    'escolher a definitiva no primeiro acesso, e derruba as sessões anteriores. Recusada para a própria ' +
+    'Exige a senha de quem está redefinindo. A senha definida é temporária: vence em 24 horas, não abre ' +
+    'sessão, só permite escolher a definitiva no primeiro acesso, e derruba as sessões anteriores. Recusada para a própria ' +
     'conta, para o titular, para quem tem permissão ou escopo maior que o seu e para quem também tem ' +
     'vínculo em outra organização. Não altera vínculo, papel nem escopo.',
   permissions: ['organization.manage_members'],

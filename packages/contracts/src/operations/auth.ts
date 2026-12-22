@@ -87,7 +87,7 @@ export const authLogin = defineOperation({
   status: 200,
   body: LoginInput,
   response: LoginResult,
-  errors: ['unauthenticated', 'password_change_required', 'rate_limited'],
+  errors: ['unauthenticated', 'password_change_required', 'temporary_password_expired', 'rate_limited'],
 });
 
 /* -------------------------------------------------------------------------- */
@@ -118,13 +118,13 @@ export const authFirstAccess = defineOperation({
   path: '/auth/password/first-access',
   summary: 'Primeiro acesso: trocar a senha temporária e entrar',
   description:
-    'Só aceita conta com senha temporária. Qualquer outra recusa é a mesma do login, para não revelar ' +
-    'o cadastro.',
+    'Só aceita conta com senha temporária dentro das 24 horas. Qualquer outra recusa é a mesma do login, ' +
+    'para não revelar o cadastro.',
   public: true,
   status: 200,
   body: PasswordChangeInput.extend({ email: Email }),
   response: LoginResult,
-  errors: ['unauthenticated', 'conflict', 'rate_limited'],
+  errors: ['unauthenticated', 'temporary_password_expired', 'conflict', 'rate_limited'],
 });
 
 /* -------------------------------------------------------------------------- */

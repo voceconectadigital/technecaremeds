@@ -13,7 +13,8 @@ Feito pelo administrador, no sistema, sem desenvolvedor:
 4. Entregue a senha temporária por um canal seguro (pessoalmente ou por telefone), junto com o endereço certo:
    - equipe: sistema ou aplicativo de campo;
    - cliente: portal.
-5. No primeiro acesso a pessoa é obrigada a escolher a própria senha. A temporária não abre sessão nenhuma.
+5. **A senha temporária vale 24 horas.** No primeiro acesso a pessoa é obrigada a escolher a própria senha; a temporária
+   não abre sessão nenhuma. Passado o prazo, a lista mostra **Senha vencida**: repita os passos 2 a 4.
 
 Trocar a própria senha: sistema, **Meu perfil**; portal, **Minha conta**; campo, tela de perfil. Exige a senha atual.
 
@@ -48,7 +49,7 @@ ainda não foi ensaiado: ensaie antes de precisar.
   a organização B adiciona o mesmo e-mail, quem conhece a senha também entra em B. A redefinição pela tela passa a ser
   recusada (dois vínculos), mas a senha já definida continua. Fecha com verificação de e-mail, que depende do envio.
   Hoje há uma só organização.
-- A senha temporária não vence por tempo.
+- A definitiva não vence por tempo.
 - Sem MFA.
 
 ## Futuro: recuperação automática por link (não implementada)

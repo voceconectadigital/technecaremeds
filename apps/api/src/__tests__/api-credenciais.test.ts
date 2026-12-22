@@ -25,6 +25,7 @@ import {
 import { loadEnv } from '@aurora/config';
 import { createApp } from '../bootstrap';
 import { PasswordAuthProvider } from '../auth/password-auth-provider';
+import type { StructuredLogger } from '../common/logger';
 
 const SENHA = 'girassol tranquilo na varanda';
 const TEMPORARIA = 'chave provisoria do mes de maio';
@@ -47,6 +48,12 @@ let t: TestDatabase;
 let app: INestApplication;
 let http: ReturnType<typeof request>;
 const tokens = new Map<string, string>();
+
+/** Todo o log da API nesta suíte, e o corpo de toda resposta. */
+const registrado: string[] = [];
+const anotar = (mensagem: string, campos?: unknown) =>
+  void registrado.push(`${mensagem} ${JSON.stringify(campos ?? {})}`);
+const logger = { debug: anotar, info: anotar, warn: anotar, error: anotar } as unknown as StructuredLogger;
 
 const contexto = (organizationId: string, membershipId: string, actorId: string) =>
   buildContext({
@@ -167,6 +174,15 @@ beforeAll(async () => {
       AURORA_AUTH_PROVIDER: 'password',
     } as NodeJS.ProcessEnv),
     authProvider: new PasswordAuthProvider(t.db),
+    logger,
+  });
+  app.use((_req: unknown, res: { json: (corpo: unknown) => unknown }, next: () => void) => {
+    const json = res.json.bind(res);
+    res.json = (corpo) => {
+      registrado.push(JSON.stringify(corpo));
+      return json(corpo);
+    };
+    next();
   });
   await app.init();
   http = request(app.getHttpServer());
@@ -310,6 +326,80 @@ describe('depois de liberado', () => {
   });
 });
 
+describe('a senha temporária vence em 24 horas', () => {
+  const vencer = () =>
+    t.raw(
+      `UPDATE aurora.user_credentials SET temporary_expires_at = now() - interval '1 second' WHERE user_id = $1`,
+      [tecnico.userId]
+    );
+  const situacao = async () => {
+    const r = await http
+      .get('/v1/organizations/current/members')
+      .set('authorization', `Bearer ${tokens.get(admin.email)}`)
+      .set('x-aurora-organization', ORG);
+    return r.body.items.find((m: { email: string }) => m.email === tecnico.email).credential;
+  };
+  const sessoesAbertas = async () =>
+    (
+      await t.raw<{ n: number }>(
+        `SELECT count(*)::int AS n FROM aurora.user_sessions WHERE user_id = $1 AND revoked_at IS NULL`,
+        [tecnico.userId]
+      )
+    )[0]!.n;
+
+  it('nasce com 24 horas, e só ela tem prazo', async () => {
+    expect((await definir(admin, tecnico)).status).toBe(200);
+    const prazos = await t.raw<{ user_id: string; horas: number }>(
+      `SELECT user_id, round(extract(epoch FROM temporary_expires_at - password_set_at) / 3600)::int AS horas
+         FROM aurora.user_credentials WHERE temporary_expires_at IS NOT NULL`
+    );
+    expect(prazos).toEqual([{ user_id: tecnico.userId, horas: 24 }]);
+    expect(await situacao()).toBe('temporary');
+  });
+
+  it('vencida, não entra nem deixa escolher a definitiva', async () => {
+    await vencer();
+    const login = await entrar(tecnico.email, TEMPORARIA);
+    expect(login.status).toBe(403);
+    expect(login.body.code).toBe('temporary_password_expired');
+    const primeiro = await http
+      .post('/v1/auth/password/first-access')
+      .send({ email: tecnico.email, senha_atual: TEMPORARIA, senha_nova: DEFINITIVA });
+    expect(primeiro.status).toBe(403);
+    expect(primeiro.body.code).toBe('temporary_password_expired');
+    // Quem não sabe a senha não descobre que ela existe, nem que venceu.
+    expect((await entrar(tecnico.email, 'outra senha qualquer')).status).toBe(401);
+    expect(await sessoesAbertas()).toBe(0);
+    expect(await situacao()).toBe('expired');
+  });
+
+  it('o banco recusa a sessão mesmo se a aplicação pedir (API anterior, em rollback)', async () => {
+    await expect(
+      t.raw(`SELECT aurora.abrir_sessao($1, $2, $3, now() + interval '1 hour', NULL, NULL)`, [
+        newId(),
+        tecnico.userId,
+        'a'.repeat(64),
+      ])
+    ).rejects.toThrow(/temporária não abre sessão/);
+    expect(await sessoesAbertas()).toBe(0);
+  });
+
+  it('uma nova temporária renova o prazo, e a definitiva não vence', async () => {
+    expect((await definir(admin, tecnico)).status).toBe(200);
+    const r = await http
+      .post('/v1/auth/password/first-access')
+      .send({ email: tecnico.email, senha_atual: TEMPORARIA, senha_nova: DEFINITIVA });
+    expect(r.status).toBe(200);
+    tokens.set(tecnico.email, r.body.token);
+    await t.raw(
+      `UPDATE aurora.user_credentials SET password_set_at = now() - interval '400 days' WHERE user_id = $1`,
+      [tecnico.userId]
+    );
+    expect((await entrar(tecnico.email, DEFINITIVA)).status).toBe(200);
+    expect(await situacao()).toBe('set');
+  });
+});
+
 describe('trocar a própria senha', () => {
   const trocar = (token: string | undefined, senha_atual: string, senha_nova: string) => {
     const r = http.post('/v1/auth/password');
@@ -364,5 +454,26 @@ describe('comando administrativo — só a senha', () => {
     await expect(
       redefinirSenhaPorEmail(t.admin, { email: 'ninguem@prestadora.test', senha: DEFINITIVA })
     ).rejects.toThrow(/não encontrado/);
+  });
+});
+
+describe('limite de tentativas e sigilo', () => {
+  it('a confirmação errada em série é barrada, e aí nem a senha certa redefine', async () => {
+    const situacoes: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      situacoes.push((await definir(deFora, tecnico, { minha_senha: `errada ${i}` }, OUTRA)).status);
+    }
+    expect(situacoes.slice(0, 10)).toEqual(Array(10).fill(422));
+    expect(situacoes[10]).toBe(429);
+    expect((await definir(deFora, tecnico, {}, OUTRA)).status).toBe(429);
+  });
+
+  it('nenhuma senha, nem o resumo, apareceu em log ou resposta', () => {
+    expect(registrado.some((l) => l.startsWith('entrada concedida'))).toBe(true);
+    expect(registrado.some((l) => l.includes('"credential"'))).toBe(true);
+    const tudo = registrado.join('\n');
+    for (const segredo of [SENHA, TEMPORARIA, DEFINITIVA, 'scrypt$', 'password_hash']) {
+      expect(tudo).not.toContain(segredo);
+    }
   });
 });

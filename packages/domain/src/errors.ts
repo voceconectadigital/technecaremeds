@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'forbidden'
   | 'unauthenticated'
   | 'password_change_required'
+  | 'temporary_password_expired'
   | 'conflict'
   | 'precondition_failed'
   | 'invalid_transition'
@@ -80,6 +81,16 @@ export class PasswordChangeRequiredError extends DomainError {
 
   constructor() {
     super('Sua senha é temporária. Escolha uma senha nova para entrar.');
+  }
+}
+
+/** A senha conferiu, mas era temporária e passou das 24 horas: não serve para mais nada. */
+export class TemporaryPasswordExpiredError extends DomainError {
+  readonly code = 'temporary_password_expired' as const;
+  readonly httpStatus = 403;
+
+  constructor() {
+    super('Sua senha temporária venceu. Peça uma nova a quem administra o seu acesso.');
   }
 }
 

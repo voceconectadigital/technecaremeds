@@ -672,8 +672,8 @@ export interface MemberRow {
   job_title: string | null;
   company_name: string | null;
   has_cpf: boolean;
-  /** `none` | `temporary` | `set` — só a situação; o resumo nunca sai do banco. */
-  credential?: 'none' | 'temporary' | 'set';
+  /** Só a situação; o resumo nunca sai do banco. */
+  credential?: 'none' | 'temporary' | 'expired' | 'set';
 }
 
 export async function listMembers(session: TenantSession): Promise<MemberRow[]> {
@@ -690,7 +690,7 @@ export async function listMembers(session: TenantSession): Promise<MemberRow[]> 
             s.customer_scope::text AS customer_scope,
             s.location_scope::text AS location_scope,
             m.job_title, m.company_name, (m.cpf IS NOT NULL) AS has_cpf,
-            CASE WHEN c.temporaria THEN 'temporary' WHEN c.tem_senha THEN 'set' ELSE 'none' END
+            CASE WHEN c.vencida THEN 'expired' WHEN c.temporaria THEN 'temporary' WHEN c.tem_senha THEN 'set' ELSE 'none' END
               AS credential
        FROM aurora.memberships m
        JOIN aurora.users u ON u.id = m.user_id

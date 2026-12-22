@@ -55,7 +55,8 @@ export interface SessaoAberta {
 }
 
 /** Recusa que a rota precisa distinguir para responder direito. */
-export type MotivoDeRecusa = 'credencial_invalida' | 'conta_bloqueada' | 'troca_obrigatoria';
+export type MotivoDeRecusa =
+  'credencial_invalida' | 'conta_bloqueada' | 'troca_obrigatoria' | 'temporaria_vencida';
 
 export interface RecusaDeLogin {
   readonly motivo: MotivoDeRecusa;
@@ -125,11 +126,13 @@ async function conferir(c: SqlClient, emailBruto: string, senha: string, agora: 
   return { linha };
 }
 
-async function senhaETemporaria(c: SqlClient, userId: string): Promise<boolean> {
-  const [r] = await c.query<{ temporaria: boolean }>('SELECT aurora.senha_temporaria($1) AS temporaria', [
-    userId,
-  ]);
-  return r?.temporaria === true;
+/** `null` é senha definitiva, que não vence. */
+async function situacaoDaTemporaria(c: SqlClient, userId: string): Promise<'valida' | 'vencida' | null> {
+  const [r] = await c.query<{ situacao: 'valida' | 'vencida' | null }>(
+    'SELECT aurora.senha_temporaria($1) AS situacao',
+    [userId]
+  );
+  return r?.situacao ?? null;
 }
 
 interface Origem {
@@ -179,7 +182,9 @@ export async function abrirSessaoPorSenha(
     const r = await conferir(c, entrada.email, entrada.senha, agora);
     if (!('linha' in r)) return r;
     // Senha temporária não abre sessão: quem a definiu também a conhece.
-    if (await senhaETemporaria(c, r.linha.user_id)) return { motivo: 'troca_obrigatoria' as const };
+    const temporaria = await situacaoDaTemporaria(c, r.linha.user_id);
+    if (temporaria === 'vencida') return { motivo: 'temporaria_vencida' as const };
+    if (temporaria) return { motivo: 'troca_obrigatoria' as const };
     return abrir(c, r.linha, entrada, agora);
   });
 }
@@ -218,13 +223,10 @@ export async function trocarPropriaSenha(
   // o registro da tentativa feita na conferência.
   const r = await withPlatformSession(db, async (c: SqlClient) => {
     const conferida = await conferir(c, entrada.email, entrada.senhaAtual, agora);
-    if (
-      'linha' in conferida &&
-      entrada.somenteTemporaria &&
-      !(await senhaETemporaria(c, conferida.linha.user_id))
-    ) {
-      return { motivo: 'credencial_invalida' as const };
-    }
+    if (!('linha' in conferida)) return conferida;
+    const temporaria = await situacaoDaTemporaria(c, conferida.linha.user_id);
+    if (temporaria === 'vencida') return { motivo: 'temporaria_vencida' as const };
+    if (entrada.somenteTemporaria && !temporaria) return { motivo: 'credencial_invalida' as const };
     return conferida;
   });
   if (!('linha' in r)) return r;

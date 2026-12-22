@@ -337,8 +337,13 @@ export function MembrosPage() {
                       </StatusChip>
                     )}
                     {comSenha && m.credential === 'temporary' && (
-                      <StatusChip tone="neutral" size="sm" hint="Troca no primeiro acesso">
+                      <StatusChip tone="neutral" size="sm" hint="Vale 24 horas; troca no primeiro acesso">
                         Senha temporária
+                      </StatusChip>
+                    )}
+                    {comSenha && m.credential === 'expired' && (
+                      <StatusChip tone="warn" size="sm" hint="Passou das 24 horas: redefina a senha">
+                        Senha vencida
                       </StatusChip>
                     )}
                   </div>
@@ -459,7 +464,7 @@ function DialogoSenha({ membro, onFechar }: { membro: Member; onFechar: () => vo
     onSuccess: () => {
       toast.success(
         'Senha temporária definida',
-        `Entregue a ${nome} por um canal seguro. No primeiro acesso, a troca é obrigatória.`
+        `Entregue a ${nome} por um canal seguro. Vale por 24 horas, e a troca é obrigatória no primeiro acesso.`
       );
       onFechar();
     },
@@ -473,7 +478,7 @@ function DialogoSenha({ membro, onFechar }: { membro: Member; onFechar: () => vo
         if (!aberto) onFechar();
       }}
       title={`${membro.credential === 'none' ? 'Definir' : 'Redefinir'} a senha de ${nome}`}
-      description="A senha é temporária: serve só para o primeiro acesso, e as sessões abertas desta pessoa são encerradas. Papel e escopo não mudam."
+      description="A senha é temporária: vale 24 horas, serve só para o primeiro acesso, e as sessões abertas desta pessoa são encerradas. Papel e escopo não mudam."
     >
       <FormularioDeSenha
         rotuloAtual="Sua senha (confirmação)"
