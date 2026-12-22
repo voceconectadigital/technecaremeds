@@ -2088,7 +2088,7 @@ Não conclua que existe porque os documentos do cliente descrevem.
 | **Sem transporte de notificação** | Fila de saída nunca entrega; entrega fica `pending` | deliberado | decisão de canal | Um "enviado" falso some sem rastro — por isso não foi simulado |
 | **MFA inexistente** | `mfa_enabled` sempre `false` | 🔒 BLOQUEADO — CLIENTE/INFRA | escolha do provedor de identidade | §7 — não inventar TOTP próprio sem a decisão |
 | **Recuperação de senha por e-mail** | Esquecida a senha, depende do administrador (tela Usuários) | aberto | transporte de e-mail | `docs/SENHAS-E-ACESSOS.md` |
-| **E2E do login por senha** | A suíte de navegador roda com provedor `local`; o login por senha tem 17 provas de HTTP e foi verificado à mão no navegador, mas **não tem prova automatizada de ponta a ponta** | aberto | um 4º par api+web no `playwright.config` | próxima rodada |
+| **E2E do login por senha** | Coberto no navegador desde a `0093`: `e2e/specs/senha.spec.ts`, `portal-senha.spec.ts` e `campo-senha.spec.ts` (liberação pelo administrador, primeiro acesso no sistema, portal e campo) | resolvido na branch `fix/gestao-de-credenciais` | — | — |
 | **Supabase remoto** | Projeto "Aurora CMMS" contaminado; nenhuma operação remota possível | 🔒 | recuperar/recriar + registrar destino | §11 |
 | **Versão da API em produção invisível** | A API de produção não expõe o commit em execução; publicar front exige confirmar a API com o responsável | aberto | endpoint de versão (ex.: `/v1/health/version`) | §27 |
 | **Automações e notificações não ligadas** | `runAutomations` só roda em teste; `EventSink` é log; regra `schedule` sem motor; nenhum transporte | aberto | decisão de ligar + canal | §18 |

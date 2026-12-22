@@ -244,6 +244,9 @@ const pool = new Pool({ connectionString: url, max: 2 });
  * `user_credentials`, que o papel da aplicação deliberadamente não alcança. */
 const admin = pgPoolAdapter(pool, null);
 
+/** A conta já foi gravada, e papel ou senha ainda não: a falha precisa dizer isso. */
+let incompleta = false;
+
 try {
   const aplicadas = await admin.query(
     `SELECT count(*)::int AS n FROM aurora.schema_migrations WHERE name >= '0045'`
@@ -283,6 +286,12 @@ try {
         'as sessões abertas desta conta foram encerradas.',
       0
     );
+  }
+
+  // Antes de qualquer escrita: recusar depois deixaria a conta criada e sem papel.
+  const papelEscolhido = argumentos.papel ?? 'admin';
+  if (!['admin', 'owner'].includes(papelEscolhido)) {
+    sair(`--papel aceita "admin" ou "owner", e veio "${papelEscolhido}". Nada foi alterado.`);
   }
 
   /* ------------------------------------------------------ a organização */
@@ -449,6 +458,8 @@ try {
     );
   });
 
+  incompleta = true;
+
   /*
    * O PAPEL É `admin`, e nenhum papel novo foi inventado.
    *
@@ -464,10 +475,6 @@ try {
    * ele configura, opera e lê tudo, e não passa a responder pela fatura de
    * ninguém. `--papel=owner` existe para a organização que não tem titular.
    */
-  const papelEscolhido = typeof argumentos.papel === 'string' ? argumentos.papel : 'admin';
-  if (!['admin', 'owner'].includes(papelEscolhido)) {
-    sair(`--papel aceita "admin" ou "owner", e veio "${papelEscolhido}". Nada foi alterado.`);
-  }
   const conexaoApp = pgPoolAdapter(pool, 'aurora_app');
   await db.withTenant(
     conexaoApp,
@@ -487,6 +494,7 @@ try {
   );
 
   await db.definirSenha(admin, { userId, senha });
+  incompleta = false;
 
   const permissoes = await db.loadEffectivePermissions(admin, membroFinal);
 
@@ -508,7 +516,7 @@ try {
       `\n` +
       'A senha não foi impressa em lugar nenhum e não pode ser recuperada do\n' +
       'servidor: o banco guarda só o resumo em scrypt. Esqueceu? Rode este\n' +
-      'comando de novo e redefina — as sessões abertas caem junto.\n\n' +
+      'comando com --redefinir-senha — as sessões abertas caem junto.\n\n' +
       'Para a API aceitar esta conta, o processo precisa subir com:\n' +
       '  AURORA_AUTH_PROVIDER=password\n\n'
   );
@@ -516,6 +524,12 @@ try {
   fecharLeitura();
   const msg = e instanceof Error ? e.message : String(e);
   stdout.write(`\n${msg === 'cancelado' ? 'Cancelado. Nada foi alterado.' : `Falhou: ${msg}`}\n\n`);
+  if (incompleta) {
+    stdout.write(
+      'A conta FOI criada, mas pode ter ficado sem papel ou sem senha, e rodar a criação de novo recusa o\n' +
+        'e-mail. Papel: Configurações → Usuários. Senha: npm run admin:criar -- --redefinir-senha\n\n'
+    );
+  }
   process.exitCode = 1;
 } finally {
   await admin.close();
