@@ -54,7 +54,7 @@
 >   (sem tela); laudo OBC isento. Apuração só leitura `GET /contracts/:id/technical-hours?from&to` (preventiva,
 >   corretiva, outras; OS antigas sem horário à parte; NENHUM valor). Testes que concluem OS mandam as horas.
 > · **Planos (vídeo):** assistente com UM procedimento POR EQUIPAMENTO (`items[]` no `POST /maintenance-plans`;
->   `asset_ids` + checklist único segue aceito pela API), "+" para adicionais, "Aplicar a todos de <categoria>";
+>   `asset_ids` + checklist único segue aceito pela API), "+" para adicionais, atalho só para a mesma categoria E modelo e sem escolha feita (22/12);
 >   setor com a unidade; educação continuada (`kind: education` → natureza `training`, sem procedimento, data por
 >   equipamento = vencimento do 1º ciclo); 1º vencimento no passado → 422; plano ativo abre na criação o ciclo já na
 >   antecedência. Página do plano: "Para onde vai", Editar plano, editar/retirar equipamento, Incluir equipamentos,
