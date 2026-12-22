@@ -7,10 +7,10 @@
 - Os dados de produção continuam como em 26/11: nenhum procedimento novo foi cadastrado e as 9 OS com procedimento errado
   seguem abertas.
 - Havia um defeito no assistente: o atalho "Aplicar a todos de [categoria]" trocava procedimentos já escolhidos e tratava
-  ventilador de UTI e de transporte como iguais. Corrigido depois da verificação, ainda sem publicação (§8).
+  ventilador de UTI e de transporte como iguais. Corrigido e publicado no mesmo dia, depois da verificação (§8).
 
-Verificação de 22/12/2026, 14:21 UTC, em transação somente leitura. Nada foi alterado em produção. A correção
-da §8 foi autorizada e feita depois, no mesmo dia.
+Verificação de 22/12/2026, 14:21 UTC, em transação somente leitura. Depois dela, a única mudança em produção foi a
+publicação da correção da §8, só no sistema web, autorizada no mesmo dia. Nenhum dado, plano, OS ou contrato foi alterado.
 Planos e OS usam os códigos de `REGULARIZACAO_PLANOS_2026-11-26.md` (P1–P9, OS-01 a OS-13); os identificadores reais
 ficam fora do repositório.
 
@@ -19,6 +19,7 @@ ficam fora do repositório.
 | Item | Situação |
 |---|---|
 | Versão da API | impressão `9054c26c6391`, a mesma publicada em 04/12 a partir da `main` `2a10ce6` |
+| Versão do sistema web | `main` `362eebb`, publicada em 22/12 por volta das 15h UTC, depois da verificação; antes, `2a10ce6` |
 | Migrations | 92, última `0092` |
 | Organizações | 1 (não há dados de outra organização a separar) |
 | Alterações registradas desde 26/11, 12h UTC | 3 na auditoria: a renovação do contrato e o desligamento de P4 e P7. Nenhuma em OS, tarefas de plano ou procedimentos |
@@ -31,11 +32,11 @@ ficam fora do repositório.
 | # | Requisito | Situação | Evidência |
 |---|---|---|---|
 | 1 | Periodicidade conforme a necessidade de cada cliente | IMPLEMENTADO_E_VALIDADO | Intervalo de 1 a 60 com unidade à escolha, na criação e na edição. Em produção convivem planos mensal, trimestral, semestral e anual |
-| 2 | Procedimento definido por equipamento | IMPLEMENTADO_E_VALIDADO | O assistente tem um seletor por equipamento e não avança se faltar algum; o servidor também recusa. Ressalva no atalho: item 6 |
+| 2 | Procedimento definido por equipamento | IMPLEMENTADO_E_VALIDADO | O assistente tem um seletor por equipamento e não avança se faltar algum; o servidor também recusa. O atalho foi corrigido: item 6 |
 | 3 | Vários procedimentos na mesma OS | IMPLEMENTADO_E_VALIDADO | Um principal e adicionais por equipamento; todos vão para a OS |
 | 4 | Planos diferentes por tipo de manutenção no mesmo equipamento | IMPLEMENTADO_E_VALIDADO | Preventiva, calibração, segurança elétrica, qualificação e educação continuada. O mesmo equipamento já aparece em mais de um plano |
 | 5 | Checklists separados para ventilador de UTI e de transporte | PENDENTE_CONFIGURACAO | O sistema aceita um procedimento para cada, com versões próprias. Nenhuma das duas preventivas foi cadastrada |
-| 6 | O atalho por categoria respeita a diferença entre UTI e transporte | DEFEITO_TECNICO | Reproduzido em teste; corrigido e testado, falta publicar (§8) |
+| 6 | O atalho por categoria respeita a diferença entre UTI e transporte | IMPLEMENTADO_E_VALIDADO | Era defeito, reproduzido em teste. Corrigido, coberto por testes e publicado em 22/12; falta só ver a tela com login em produção (§8) |
 | 7 | Impedir checklist de outra natureza (ex.: calibração como principal de uma preventiva) | IMPLEMENTADO_E_VALIDADO | A tela só lista os do tipo do plano e o servidor recusa os outros |
 | 8 | Impedir checklist de outra tipologia (ex.: incubadora em ultrassom) | FORA_DO_ESCOPO | O procedimento não guarda a que tipo de equipamento se destina, então o sistema não avisa nem bloqueia. A escolha é de quem cria o plano. Bloqueio automático seria função nova |
 | 9 | Procedimentos cadastrados pelo Anderson | PENDENTE_CONFIGURACAO | 0 novos desde 26/11 (§3) |
@@ -142,10 +143,10 @@ O item 6 pode ser executado pela equipe técnica com autorização específica, 
 recusa essa data, por já ter passado. Usar início em 22/12/2026 e primeiro vencimento em 22/01/2027. As datas de P1 e P2
 continuam válidas.
 
-## 8. Defeito técnico: corrigido, sem publicação
+## 8. Defeito técnico: corrigido e publicado
 
-**O atalho "Aplicar a todos de [categoria]" sobrescrevia escolhas já feitas.** Gravidade média. Em produção desde 25/11 e
-**ainda presente lá**: a correção está na branch `fix/planos-atalho-categoria`, sem merge nem deploy.
+**O atalho "Aplicar a todos de [categoria]" sobrescrevia escolhas já feitas.** Gravidade média. Ficou em produção
+de 25/11 a 22/12/2026. A correção entrou pela PR 63 (merge `362eebb`) e está no ar no sistema web desde 22/12.
 
 - **Efeito:** quem escolhia o procedimento do ventilador de transporte e depois usava o atalho a partir de um ventilador
   de UTI perdia a primeira escolha, sem aviso. A OS sairia com o checklist errado.
@@ -162,18 +163,24 @@ continuam válidas.
     qual está faltando.
 - **Testes:** `apps/web/src/__tests__/planos-atalho-categoria.test.tsx`, 7 testes: mesmo modelo, modelos diferentes,
   categorias diferentes, escolhas e adicionais existentes, datas, sem modelo, revisão e gravação.
-- **Até publicar:** escolher um a um, ou conferir a tabela da revisão antes de criar o plano. Em produção, os ventiladores
-  de UTI e de transporte estão em clientes diferentes, portanto o caso não ocorre num mesmo plano com os equipamentos atuais.
+- **Publicação:** só o sistema web, sem migration. API, banco, portal e campo não mudaram.
+  - Conferido no ar: o arquivo do assistente é idêntico ao gerado a partir da `main`, o texto antigo do botão não aparece
+    mais, a API responde e a tela de entrada abre sem erros.
+  - Não conferido: o assistente aberto com login em produção. O comportamento está coberto pelos testes acima.
+  - Quem já estava com o sistema aberto precisa recarregar a página.
+  - Para voltar atrás: gerar e publicar o sistema web a partir de `2a10ce6`. A reprodução idêntica foi conferida antes do
+    deploy.
+- **Alcance do defeito:** em produção, os ventiladores de UTI e de transporte estão em clientes diferentes, portanto o caso
+  não ocorria num mesmo plano com os equipamentos atuais.
 
 **Melhorias possíveis, não aprovadas e fora desta rodada:** tipologia no cadastro do procedimento, com aviso de
 incompatibilidade; botão "Dispensar" na ficha do plano.
 
 ## 9. Próxima ação recomendada
 
-1. **Autorizar o merge e a publicação da correção do atalho** (§8, só o sistema web) antes de o Anderson criar os planos novos.
-2. **Anderson cadastra os procedimentos** da §3. É o que destrava todo o resto.
-3. **Regularizar plano a plano**, com autorização e backup novo, pelo roteiro de 26/11 e com a data do P4 ajustada.
-4. **Homologar** uma OS gerada de cada plano, conferindo o checklist de cada equipamento.
+1. **Anderson cadastra os procedimentos** da §3. É o que destrava todo o resto.
+2. **Regularizar plano a plano**, com autorização e backup novo, pelo roteiro de 26/11 e com a data do P4 ajustada.
+3. **Homologar** uma OS gerada de cada plano, conferindo o checklist de cada equipamento.
 
 O prazo para regularizar P1, P2, P3 e P6 sem nova OS indevida é 28/03/2027. O ultrassom mensal e as duas OS vencidas do
 P5 pedem atenção agora.
