@@ -44,6 +44,10 @@ ainda não foi ensaiado: ensaie antes de precisar.
 - **Não há recuperação por e-mail** (abaixo). Se o único administrador esquecer a senha, só o comando resolve: crie um
   segundo administrador.
 - O e-mail não é verificado. Quem cria uma conta escolhe o endereço e a senha temporária; confira o endereço.
+- **A senha acompanha a conta.** Se a organização A cria uma conta com o e-mail de alguém e define a senha, e depois
+  a organização B adiciona o mesmo e-mail, quem conhece a senha também entra em B. A redefinição pela tela passa a ser
+  recusada (dois vínculos), mas a senha já definida continua. Fecha com verificação de e-mail, que depende do envio.
+  Hoje há uma só organização.
 - A senha temporária não vence por tempo.
 - Sem MFA.
 
