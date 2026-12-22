@@ -124,3 +124,4 @@ export {
   type StatStripItem,
   type FieldPairProps,
 } from './components/layout';
+export { FormularioDeSenha, type FormularioDeSenhaProps, type NovaSenha } from './components/senha';

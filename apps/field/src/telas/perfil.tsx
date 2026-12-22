@@ -21,6 +21,7 @@
 import { useEffect, useState } from 'react';
 import { CircleCheck, CircleX, Loader } from 'lucide-react';
 import { useSession } from '@aurora/app-kit';
+import { FormularioDeSenha } from '@aurora/ui';
 import { API, useCampo } from '../campo';
 import { armazenamentoIndexedDb, conferirConformidade, type ResultadoDeConformidade } from '../armazenamento';
 
@@ -170,6 +171,8 @@ export function PerfilPage() {
         )}
       </section>
 
+      <TrocarSenha />
+
       <section aria-labelledby="sair" className="flex flex-col gap-2">
         <h2 id="sair" className="text-sm font-semibold text-text">
           Sair deste aparelho
@@ -210,5 +213,75 @@ export function PerfilPage() {
         </button>
       </section>
     </div>
+  );
+}
+
+/** Trocar a própria senha. Exige rede; a fila e a organização continuam como estão. */
+function TrocarSenha() {
+  const { token, renewToken } = useSession();
+  const [aberto, setAberto] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [erro, setErro] = useState<{ campo?: string | undefined; mensagem: string } | null>(null);
+  if (!token || token.startsWith('local:')) return null;
+
+  async function trocar(atual: string, nova: string) {
+    setEnviando(true);
+    setErro(null);
+    try {
+      const r = await fetch(`${API}/auth/password`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ senha_atual: atual, senha_nova: nova }),
+      });
+      if (!r.ok) {
+        const p = (await r.json().catch(() => ({}))) as { message?: string; details?: { field?: string } };
+        return setErro({
+          campo: p.details?.field,
+          mensagem: p.message ?? 'Não foi possível trocar a senha.',
+        });
+      }
+      renewToken(((await r.json()) as { token: string }).token);
+      setAberto(false);
+      setAviso('Senha alterada. As outras sessões desta conta foram encerradas.');
+    } catch {
+      setErro({ mensagem: 'Sem conexão. Trocar a senha exige rede.' });
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="senha" className="flex flex-col gap-2">
+      <h2 id="senha" className="text-sm font-semibold text-text">
+        Senha
+      </h2>
+      {aviso && (
+        <p role="status" className="text-sm text-muted">
+          {aviso}
+        </p>
+      )}
+      {aberto ? (
+        <FormularioDeSenha
+          rotuloAtual="Senha atual"
+          minima={12}
+          botao="Salvar senha"
+          enviando={enviando}
+          erro={erro}
+          onEnviar={({ atual, nova }) => void trocar(atual, nova)}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setAberto(true);
+            setAviso(null);
+          }}
+          className="min-h-12 rounded-control border border-border-subtle px-3 text-sm text-muted"
+        >
+          Alterar minha senha
+        </button>
+      )}
+    </section>
   );
 }

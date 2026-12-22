@@ -31,9 +31,9 @@
  */
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Button, Field, Input, PasswordInput } from '@aurora/ui';
+import { Button, Field, Input, PasswordInput, FormularioDeSenha } from '@aurora/ui';
 import { useSession, useApiQuery, useApiMutation, MARCA, ApiError } from '@aurora/app-kit';
-import { authConfig, authLogin, type AuthConfig, type LoginResult } from '@aurora/contracts';
+import { authConfig, authFirstAccess, authLogin, type AuthConfig, type LoginResult } from '@aurora/contracts';
 import { MolduraDeEntrada } from './entrar-vitrine';
 
 export function EntrarPage() {
@@ -55,6 +55,16 @@ export function EntrarPage() {
     retry: false,
   }) as { data: AuthConfig | undefined; isPending: boolean };
 
+  // Senha temporária: o servidor não abre sessão; pede a definitiva aqui mesmo.
+  const [temporaria, setTemporaria] = useState(false);
+  const primeiroAcesso = useApiMutation(authFirstAccess, {
+    onSuccess: (dados) => {
+      signIn((dados as LoginResult).token);
+      void navigate({ to: '/organizacoes' });
+    },
+  });
+  const erroDoPrimeiroAcesso = primeiroAcesso.error as ApiError | null;
+
   const login = useApiMutation(authLogin, {
     onSuccess: (dados) => {
       signIn((dados as LoginResult).token);
@@ -72,6 +82,7 @@ export function EntrarPage() {
        * fala diferente, porque a pessoa certa precisa saber por que a senha
        * certa não entra.
        */
+      if (e.problem.code === 'password_change_required') return setTemporaria(true);
       setErro(e.message || 'Não foi possível entrar. Tente de novo.');
     },
   });
@@ -106,6 +117,36 @@ export function EntrarPage() {
   }
 
   const entrando = login.isPending;
+
+  if (temporaria) {
+    return (
+      <MolduraDeEntrada>
+        <div className="flex flex-col gap-5">
+          <header className="mb-2">
+            <h1 className="text-2xl font-bold tracking-display text-text">Escolha sua senha</h1>
+            <p className="mt-1.5 text-base text-muted">
+              A senha que você usou é temporária. Defina a sua para entrar.
+            </p>
+          </header>
+          <FormularioDeSenha
+            minima={config?.senha_minima ?? 12}
+            botao="Salvar e entrar"
+            enviando={primeiroAcesso.isPending}
+            erro={
+              erroDoPrimeiroAcesso
+                ? { campo: erroDoPrimeiroAcesso.field, mensagem: erroDoPrimeiroAcesso.message }
+                : null
+            }
+            onEnviar={({ nova }) =>
+              primeiroAcesso.mutate({
+                body: { email: email.trim().toLowerCase(), senha_atual: senha, senha_nova: nova },
+              })
+            }
+          />
+        </div>
+      </MolduraDeEntrada>
+    );
+  }
 
   return (
     /*
@@ -200,8 +241,8 @@ export function EntrarPage() {
 
         {pedeSenha && (
           <p className="border-t border-border-subtle pt-4 text-xs text-subtle">
-            Esqueceu a senha? Ela é redefinida por um administrador — a recuperação por e-mail ainda não está
-            disponível.
+            Esqueceu a senha? Peça uma senha temporária ao administrador — a recuperação por e-mail ainda não
+            está disponível.
           </p>
         )}
       </form>

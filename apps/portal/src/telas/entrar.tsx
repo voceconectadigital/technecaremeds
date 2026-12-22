@@ -23,9 +23,9 @@
  */
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Button, Card, Field, Input, Logo, PasswordInput } from '@aurora/ui';
+import { Button, Card, Field, Input, Logo, PasswordInput, FormularioDeSenha } from '@aurora/ui';
 import { useApiMutation, useApiQuery, useSession, MARCA, type ApiError } from '@aurora/app-kit';
-import { authConfig, authLogin, type AuthConfig, type LoginResult } from '@aurora/contracts';
+import { authConfig, authFirstAccess, authLogin, type AuthConfig, type LoginResult } from '@aurora/contracts';
 
 export function EntrarPage() {
   const { signIn } = useSession();
@@ -43,6 +43,16 @@ export function EntrarPage() {
   const provedor = config?.provider ?? 'password';
   const pedeSenha = provedor !== 'local';
 
+  // Senha temporária: o servidor não abre sessão; pede a definitiva aqui mesmo.
+  const [temporaria, setTemporaria] = useState(false);
+  const primeiroAcesso = useApiMutation(authFirstAccess, {
+    onSuccess: (dados) => {
+      signIn((dados as LoginResult).token);
+      void navigate({ to: '/' });
+    },
+  });
+  const erroDoPrimeiroAcesso = primeiroAcesso.error as ApiError | null;
+
   const login = useApiMutation(authLogin, {
     onSuccess: (dados) => {
       signIn((dados as LoginResult).token);
@@ -50,7 +60,10 @@ export function EntrarPage() {
       void navigate({ to: '/' });
     },
     // A mensagem do servidor é a mesma para e-mail e senha errados, de propósito.
-    onError: (e: ApiError) => setErro(e.message || 'Não foi possível entrar. Tente de novo.'),
+    onError: (e: ApiError) => {
+      if (e.problem.code === 'password_change_required') return setTemporaria(true);
+      setErro(e.message || 'Não foi possível entrar. Tente de novo.');
+    },
   });
   const entrando = login.isPending;
 
@@ -74,6 +87,38 @@ export function EntrarPage() {
       return;
     }
     login.mutate({ body: { email: limpo, senha } });
+  }
+
+  if (temporaria) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-bg p-4">
+        <Card className="w-full max-w-sm">
+          <div className="flex flex-col gap-5 p-6">
+            <header className="text-center">
+              <h1 className="text-xl font-semibold text-text">Escolha sua senha</h1>
+              <p className="text-sm text-muted">
+                A senha que você usou é temporária. Defina a sua para entrar.
+              </p>
+            </header>
+            <FormularioDeSenha
+              minima={config?.senha_minima ?? 12}
+              botao="Salvar e entrar"
+              enviando={primeiroAcesso.isPending}
+              erro={
+                erroDoPrimeiroAcesso
+                  ? { campo: erroDoPrimeiroAcesso.field, mensagem: erroDoPrimeiroAcesso.message }
+                  : null
+              }
+              onEnviar={({ nova }) =>
+                primeiroAcesso.mutate({
+                  body: { email: email.trim().toLowerCase(), senha_atual: senha, senha_nova: nova },
+                })
+              }
+            />
+          </div>
+        </Card>
+      </div>
+    );
   }
 
   return (
@@ -148,7 +193,7 @@ export function EntrarPage() {
             </p>
           ) : (
             <p className="text-center text-xs text-subtle">
-              Esqueceu a senha? Peça a redefinição a quem administra o seu acesso.
+              Esqueceu a senha? Peça uma senha temporária a quem administra o seu acesso.
             </p>
           )}
         </form>

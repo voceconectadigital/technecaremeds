@@ -17,10 +17,12 @@
  * `typeof body.email !== 'string'` e companhia — criaria duas descrições do
  * mesmo formulário, e a segunda erra primeiro no campo opcional.
  */
-import { Body, Controller, Get, Inject, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Req } from '@nestjs/common';
 import {
   withTenant,
   inviteMember,
+  definirSenhaTemporaria,
+  confirmarSenha,
   setMembershipScope,
   suspendMembership,
   setMembershipStatus,
@@ -35,11 +37,15 @@ import {
   membersSuspend,
   membersUpdate,
   membersSetStatus,
+  membersSetPassword,
 } from '@aurora/contracts';
+import { ValidationError, ConflictError, RateLimitedError } from '@aurora/domain';
+import type { AuroraEnv } from '@aurora/config';
+import { AttemptLimiter } from '../common/attempt-limiter';
 import { RequirePermissions } from '../common/permissions.guard';
 import { uuidParam } from '../common/params';
 import { parseWith } from '../common/contract-validation';
-import { DATABASE } from '../common/tokens';
+import { DATABASE, ENV } from '../common/tokens';
 import type { AuroraRequest } from '../common/context.middleware';
 
 /** Os dados de cadastro têm o mesmo formato no "Adicionar usuário" e na edição. */
@@ -78,7 +84,13 @@ function escopoDoCorpo(body: {
 
 @Controller('organizations/current/members')
 export class MembersController {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  /** Dez confirmações erradas por minuto e por autor. */
+  private readonly confirmacoes = new AttemptLimiter(10, 60_000);
+
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(ENV) private readonly env: AuroraEnv
+  ) {}
 
   @Get()
   @RequirePermissions('organization.manage_members')
@@ -157,6 +169,45 @@ export class MembersController {
     const ctx = req.auroraContext!;
     const { status, reason } = parseWith(membersSetStatus.body, body);
     await withTenant(this.db, ctx, (s) => setMembershipStatus(s, uuidParam(id, 'id'), status, reason));
+    return { ok: true };
+  }
+
+  /**
+   * Senha temporária para outra pessoa. A senha de quem redefine é pedida de novo:
+   * uma sessão esquecida aberta não basta para tomar a conta de ninguém.
+   */
+  @Post(':id/password')
+  @HttpCode(200)
+  @RequirePermissions('organization.manage_members')
+  async password(
+    @Req() req: AuroraRequest,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<{ ok: true }> {
+    if (this.env.AURORA_AUTH_PROVIDER !== 'password') {
+      throw new ConflictError('Este servidor não usa senha.');
+    }
+    const ctx = req.auroraContext!;
+    const membershipId = uuidParam(id, 'id');
+    const entrada = parseWith(membersSetPassword.body!, body);
+    const autor = ctx.actorId ?? '';
+    if (this.confirmacoes.bloqueado(autor)) {
+      throw new RateLimitedError(
+        'Muitas tentativas. Aguarde um instante e tente de novo.',
+        this.confirmacoes.retryAfterSeconds(autor)
+      );
+    }
+
+    const [eu] = await withTenant(this.db, ctx, (s) =>
+      s.query<{ email: string }>('SELECT email FROM aurora.users WHERE id = $1', [autor])
+    );
+    this.confirmacoes.registrarFalha(autor);
+    if (!eu || !(await confirmarSenha(this.db, { email: eu.email, senha: entrada.minha_senha }))) {
+      throw new ValidationError('A sua senha não confere.', { field: 'minha_senha' });
+    }
+    this.confirmacoes.perdoarFalha(autor);
+
+    await withTenant(this.db, ctx, (s) => definirSenhaTemporaria(s, membershipId, entrada.senha_temporaria));
     return { ok: true };
   }
 

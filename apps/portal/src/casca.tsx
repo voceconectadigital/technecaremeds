@@ -73,7 +73,14 @@ export function Casca({ titulo, subtitulo, acoes, children }: CascaProps) {
           </h1>
           {subtitulo && <p className="mt-0.5 text-sm text-muted">{subtitulo}</p>}
         </div>
-        {acoes && <div className="flex flex-wrap items-center gap-2">{acoes}</div>}
+        <div className="flex flex-wrap items-center gap-2">
+          {acoes}
+          {caminho !== '/conta' && (
+            <Link to="/conta" className="inline-flex min-h-8 items-center text-sm text-accent-text underline">
+              Minha conta
+            </Link>
+          )}
+        </div>
       </section>
 
       <main
