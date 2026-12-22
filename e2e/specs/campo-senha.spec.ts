@@ -10,7 +10,7 @@ test('CAMPO · senha temporária é trocada na entrada do aplicativo', async ({ 
   await usarApiDeSenha(page);
   await page.goto('/entrar');
   await page.getByLabel('Seu e-mail').fill('tec.a@e2e.test');
-  await page.getByLabel('Senha', { exact: true }).fill(TEMPORARIA);
+  await page.getByLabel(/^Senha\*?$/).fill(TEMPORARIA);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('Sua senha é temporária')).toBeVisible();
   await escolherSenha(page, 'bicicleta azul do campo');

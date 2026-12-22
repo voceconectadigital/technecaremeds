@@ -8,7 +8,7 @@ test('usuário do portal troca a senha temporária e entra no próprio portal', 
   await usarApiDeSenha(page);
   await page.goto('/entrar');
   await page.getByLabel('Seu e-mail').fill(E2E.emailPortalA);
-  await page.getByLabel('Senha', { exact: true }).fill(TEMPORARIA);
+  await page.getByLabel(/^Senha\*?$/).fill(TEMPORARIA);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Escolha sua senha' })).toBeVisible();
   await escolherSenha(page, DEFINITIVA);

@@ -39,7 +39,7 @@ export async function darSenhaTemporaria(page: Page, membershipId: string): Prom
 
 /** Na tela "Escolha sua senha". */
 export async function escolherSenha(page: Page, nova: string): Promise<void> {
-  await page.getByLabel('Senha nova', { exact: true }).fill(nova);
-  await page.getByLabel('Repita a senha nova', { exact: true }).fill(nova);
+  await page.getByLabel(/^Senha nova\*?$/).fill(nova);
+  await page.getByLabel(/^Repita a senha nova\*?$/).fill(nova);
   await page.getByRole('button', { name: 'Salvar e entrar' }).click();
 }
