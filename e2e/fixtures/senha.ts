@@ -39,7 +39,17 @@ export async function darSenhaTemporaria(page: Page, membershipId: string): Prom
 
 /** Na tela "Escolha sua senha". */
 export async function escolherSenha(page: Page, nova: string): Promise<void> {
-  await page.getByLabel(/^Senha nova\*?$/).fill(nova);
-  await page.getByLabel(/^Repita a senha nova\*?$/).fill(nova);
+  await campo(page, 'Senha nova').fill(nova);
+  await campo(page, 'Repita a senha nova').fill(nova);
   await page.getByRole('button', { name: 'Salvar e entrar' }).click();
+}
+
+/**
+ * O campo de senha pelo rótulo inteiro. Obrigatório, ele se anuncia como
+ * "Senha* (obrigatório)"; e "Senha" solto casaria também com "Senha nova" e com o
+ * botão "Mostrar senha".
+ */
+export function campo(raiz: Pick<Page, 'getByLabel'>, rotulo: string) {
+  const literal = rotulo.replace(/[()]/g, '\\$&');
+  return raiz.getByLabel(new RegExp(`^${literal}\\*?( \\(obrigatório\\))?$`));
 }

@@ -1,6 +1,6 @@
 /** Campo: o técnico recebe senha temporária, troca na própria entrada e vê o dia. */
 import { test, expect } from '@playwright/test';
-import { TEMPORARIA, usarApiDeSenha, darSenhaTemporaria, escolherSenha } from '../fixtures/senha';
+import { campo, TEMPORARIA, usarApiDeSenha, darSenhaTemporaria, escolherSenha } from '../fixtures/senha';
 
 // O service worker atenderia por fora do redirecionamento.
 test.use({ serviceWorkers: 'block' });
@@ -10,7 +10,7 @@ test('CAMPO · senha temporária é trocada na entrada do aplicativo', async ({ 
   await usarApiDeSenha(page);
   await page.goto('/entrar');
   await page.getByLabel('Seu e-mail').fill('tec.a@e2e.test');
-  await page.getByLabel(/^Senha\*?$/).fill(TEMPORARIA);
+  await campo(page, 'Senha').fill(TEMPORARIA);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('Sua senha é temporária')).toBeVisible();
   await escolherSenha(page, 'bicicleta azul do campo');

@@ -3,7 +3,7 @@
  * trocar, e depois troca a própria senha.
  */
 import { test, expect } from '@playwright/test';
-import { ADMIN, TEMPORARIA, DEFINITIVA, usarApiDeSenha, escolherSenha } from '../fixtures/senha';
+import { campo, ADMIN, TEMPORARIA, DEFINITIVA, usarApiDeSenha, escolherSenha } from '../fixtures/senha';
 
 test('administrador define a senha; técnico troca no primeiro acesso e depois de novo', async ({
   page,
@@ -13,7 +13,7 @@ test('administrador define a senha; técnico troca no primeiro acesso e depois d
   await usarApiDeSenha(page);
   await page.goto('/entrar');
   await page.getByLabel('E-mail').fill(ADMIN.email);
-  await page.getByLabel(/^Senha\*?$/).fill(ADMIN.senha);
+  await campo(page, 'Senha').fill(ADMIN.senha);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).not.toHaveURL(/\/(entrar|organizacoes)/);
 
@@ -23,9 +23,9 @@ test('administrador define a senha; técnico troca no primeiro acesso e depois d
   await linha.getByRole('button', { name: /Ações para/ }).click();
   await page.getByRole('menuitem', { name: /(Definir|Redefinir) senha/ }).click();
   const dialogo = page.getByRole('dialog');
-  await dialogo.getByLabel(/^Sua senha \(confirmação\)\*?$/).fill(ADMIN.senha);
-  await dialogo.getByLabel(/^Senha temporária\*?$/).fill(TEMPORARIA);
-  await dialogo.getByLabel(/^Repita a senha nova\*?$/).fill(TEMPORARIA);
+  await campo(dialogo, 'Sua senha (confirmação)').fill(ADMIN.senha);
+  await campo(dialogo, 'Senha temporária').fill(TEMPORARIA);
+  await campo(dialogo, 'Repita a senha nova').fill(TEMPORARIA);
   await dialogo.getByRole('button', { name: 'Salvar senha temporária' }).click();
   await expect(dialogo).toBeHidden();
   await expect(linha).toContainText('Senha temporária');
@@ -35,16 +35,16 @@ test('administrador define a senha; técnico troca no primeiro acesso e depois d
   await usarApiDeSenha(tecnico);
   await tecnico.goto('/entrar');
   await tecnico.getByLabel('E-mail').fill('tec.a@e2e.test');
-  await tecnico.getByLabel(/^Senha\*?$/).fill(TEMPORARIA);
+  await campo(tecnico, 'Senha').fill(TEMPORARIA);
   await tecnico.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(tecnico.getByRole('heading', { name: 'Escolha sua senha' })).toBeVisible();
   await escolherSenha(tecnico, DEFINITIVA);
   await expect(tecnico).not.toHaveURL(/\/(entrar|organizacoes)/);
 
   await tecnico.goto('/perfil');
-  await tecnico.getByLabel(/^Senha atual\*?$/).fill(DEFINITIVA);
-  await tecnico.getByLabel(/^Senha nova\*?$/).fill(`${DEFINITIVA} dois`);
-  await tecnico.getByLabel(/^Repita a senha nova\*?$/).fill(`${DEFINITIVA} dois`);
+  await campo(tecnico, 'Senha atual').fill(DEFINITIVA);
+  await campo(tecnico, 'Senha nova').fill(`${DEFINITIVA} dois`);
+  await campo(tecnico, 'Repita a senha nova').fill(`${DEFINITIVA} dois`);
   await tecnico.getByRole('button', { name: 'Alterar senha' }).click();
   await expect(tecnico.getByText('Senha alterada')).toBeVisible();
   // A sessão nova continua valendo depois de recarregar.
