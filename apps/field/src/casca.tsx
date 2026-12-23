@@ -22,6 +22,7 @@ import { Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { CloudOff, ListChecks, QrCode, RefreshCw, TriangleAlert, User } from 'lucide-react';
 import { useCampo } from './campo';
 import { MARCA } from '@aurora/app-kit';
+import { CabecalhoDoAplicativo } from '@aurora/ui';
 
 function Pendencias() {
   const { estado, sincronizando, online, ultimaSincronizacao } = useCampo();
@@ -47,7 +48,7 @@ function Pendencias() {
       {estado.atencao > 0 && (
         <Link
           to="/atencao"
-          className="flex min-h-11 items-center gap-1 rounded-control px-2 text-sm font-medium text-danger"
+          className="flex min-h-11 items-center gap-1 rounded-control px-2 text-sm font-medium text-bad-text"
         >
           <TriangleAlert aria-hidden className="size-4" />
           {estado.atencao}
@@ -112,7 +113,7 @@ export function Casca() {
   const caminho = useRouterState({ select: (s) => s.location.pathname });
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
+    <div className="flex min-h-dvh flex-col bg-bg">
       <a
         href="#conteudo"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-text focus:shadow-sheet"
@@ -120,12 +121,21 @@ export function Casca() {
         Pular para o conteúdo
       </a>
 
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2">
-        <span className="text-sm font-semibold text-text">{MARCA.campo.nomeNaTela}</span>
+      <CabecalhoDoAplicativo
+        logo={MARCA.logoHorizontal}
+        logoEscuro={MARCA.logoHorizontalEscuro}
+        produto={MARCA.produto}
+        aplicativo={MARCA.campo.nomeNaTela}
+        inicio={(marca) => (
+          <Link to="/" className="flex min-h-11 items-center gap-3 rounded-control">
+            {marca}
+          </Link>
+        )}
+      >
         <Pendencias />
-      </header>
+      </CabecalhoDoAplicativo>
 
-      <main id="conteudo" className="flex-1 px-3 pb-24 pt-3">
+      <main id="conteudo" className="flex-1 px-4 pb-24 pt-4">
         <Outlet />
       </main>
 
@@ -135,7 +145,7 @@ export function Casca() {
       */}
       <nav
         aria-label="Navegação do campo"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border-subtle bg-surface"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface"
       >
         <ul className="mx-auto flex max-w-md">
           {DESTINOS.map(({ to, rotulo, Icone }) => {
@@ -146,7 +156,7 @@ export function Casca() {
                   to={to}
                   aria-current={ativo ? 'page' : undefined}
                   className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs ${
-                    ativo ? 'font-semibold text-accent' : 'text-muted'
+                    ativo ? 'font-semibold text-accent-text' : 'text-muted'
                   }`}
                 >
                   <Icone aria-hidden className="size-5" />

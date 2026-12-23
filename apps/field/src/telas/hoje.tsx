@@ -10,6 +10,7 @@
  * topo, em português.
  */
 import { Link } from '@tanstack/react-router';
+import { StatusChip } from '@aurora/ui';
 import { useCampo, useColecaoLocal } from '../campo';
 
 interface OrdemLocal {
@@ -56,7 +57,7 @@ export function HojePage() {
 
   return (
     <div className="mx-auto max-w-md">
-      <h1 className="text-lg font-semibold text-text">Hoje</h1>
+      <h1 className="text-xl font-semibold text-text">Hoje</h1>
 
       {/*
         A IDADE DO DADO FICA VISÍVEL, sempre.
@@ -70,7 +71,7 @@ export function HojePage() {
         <button
           type="button"
           onClick={() => void sincronizar()}
-          className="underline underline-offset-2"
+          className="text-accent-text underline underline-offset-2"
           disabled={sincronizando}
         >
           {sincronizando ? 'sincronizando…' : 'sincronizar agora'}
@@ -89,7 +90,7 @@ export function HojePage() {
          * o problema é dele. As duas causas possíveis estão escritas, e a ação
          * de cada uma também.
          */
-        <div className="mt-8 rounded-panel border border-border-subtle bg-surface p-4">
+        <div className="mt-8 rounded-card border border-card-border bg-surface shadow-card p-4">
           <p className="text-sm font-medium text-text">Nenhuma ordem no aparelho</p>
           <p className="mt-1 text-sm text-muted">
             {ultimaSincronizacao
@@ -104,7 +105,7 @@ export function HojePage() {
               <Link
                 to="/ordens/$id"
                 params={{ id: o.id }}
-                className="flex min-h-16 flex-col gap-1 rounded-panel border border-border-subtle bg-surface p-3"
+                className="flex min-h-16 flex-col gap-1 rounded-card border border-card-border bg-surface shadow-card p-3 transition-colors hover:bg-surface-hover"
               >
                 <span className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-subtle">{o.number ?? 'sem número'}</span>
@@ -113,10 +114,12 @@ export function HojePage() {
                   </span>
                 </span>
                 <span className="text-sm font-medium text-text">{o.title}</span>
-                <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
-                  <span>{o.status_label}</span>
-                  {o.asset_name_snapshot && <span>· {o.asset_name_snapshot}</span>}
-                  {o.location_name_snapshot && <span>· {o.location_name_snapshot}</span>}
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                  <StatusChip tone="info" size="sm">
+                    {o.status_label}
+                  </StatusChip>
+                  {o.asset_name_snapshot && <span>{o.asset_name_snapshot}</span>}
+                  {o.location_name_snapshot && <span className="basis-full">{o.location_name_snapshot}</span>}
                 </span>
               </Link>
             </li>

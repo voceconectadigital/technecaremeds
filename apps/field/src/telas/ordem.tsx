@@ -30,6 +30,7 @@
  * que o técnico faz o tempo todo. Num corredor, rolar é mais barato do que
  * decidir em qual aba está a coisa.
  */
+import { Button } from '@aurora/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import { Camera, CircleCheck, Package, Timer } from 'lucide-react';
@@ -231,7 +232,7 @@ export function OrdemPage() {
      * quando ele sincronizou.
      */
     return (
-      <div className="mx-auto max-w-md rounded-panel border border-border-subtle bg-surface p-4">
+      <div className="mx-auto max-w-md rounded-card border border-card-border bg-surface shadow-card p-4">
         <h1 className="text-base font-semibold text-text">Esta ordem não está no aparelho</h1>
         <p className="mt-1 text-sm text-muted">
           Ela pode ter sido atribuída depois da última sincronização, ou não pertencer ao seu escopo.
@@ -414,7 +415,7 @@ export function OrdemPage() {
     <div className="mx-auto flex max-w-md flex-col gap-5">
       <header>
         <p className="text-xs font-medium text-subtle">{ordemAtual.number ?? 'sem número'}</p>
-        <h1 className="text-lg font-semibold text-text">{ordemAtual.title}</h1>
+        <h1 className="text-xl font-semibold text-text">{ordemAtual.title}</h1>
         <p className="mt-0.5 text-xs text-muted">
           {situacaoPendente
             ? `${rotulos.get(situacaoPendente) ?? situacaoPendente} (no aparelho, aguardando envio)`
@@ -425,7 +426,7 @@ export function OrdemPage() {
       </header>
 
       {ordemAtual.description && (
-        <p className="rounded-panel border border-border-subtle bg-surface p-3 text-sm text-text">
+        <p className="rounded-card border border-card-border bg-surface shadow-card p-3 text-sm text-text">
           {ordemAtual.description}
         </p>
       )}
@@ -443,15 +444,15 @@ export function OrdemPage() {
                 <span className="text-xs text-muted"> (no aparelho, aguardando envio)</span>
               )}
             </p>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => void pararCronometro(cronometro)}
               disabled={enviando !== null || !cronometro.id}
-              className="flex min-h-12 items-center justify-center gap-2 rounded-control border border-accent bg-surface px-3 text-sm font-medium text-text"
+              className="min-h-12 border-accent"
             >
               <Timer aria-hidden className="size-4" />
               Parar cronômetro
-            </button>
+            </Button>
             {!cronometro.id && (
               <p className="text-xs text-muted">
                 Este cronômetro foi iniciado por uma versão anterior do aplicativo: sincronize para poder
@@ -472,15 +473,15 @@ export function OrdemPage() {
                 de iniciar outro.
               </p>
             )}
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => void iniciarCronometro()}
               disabled={enviando !== null || cronometro !== null}
-              className="flex min-h-12 items-center justify-center gap-2 rounded-control border border-border-subtle bg-surface px-3 text-sm font-medium text-text"
+              className="min-h-12"
             >
               <Timer aria-hidden className="size-4" />
               Iniciar cronômetro
-            </button>
+            </Button>
           </>
         )}
       </section>
@@ -520,10 +521,13 @@ export function OrdemPage() {
             {[...modeloAtivo.items]
               .sort((a, b) => a.position - b.position)
               .map((item) => (
-                <li key={item.id} className="rounded-panel border border-border-subtle bg-surface p-3">
+                <li
+                  key={item.id}
+                  className="rounded-card border border-card-border bg-surface shadow-card p-3"
+                >
                   <p className="text-sm font-medium text-text">
                     {item.label}
-                    {item.required && <span className="text-danger"> *</span>}
+                    {item.required && <span className="text-bad-text"> *</span>}
                   </p>
                   {item.unit && <p className="text-xs text-subtle">em {item.unit}</p>}
 
@@ -538,7 +542,7 @@ export function OrdemPage() {
                           className={`min-h-12 flex-1 rounded-control border px-3 text-sm font-medium ${
                             respostas[item.id] === v
                               ? 'border-accent bg-accent text-on-accent'
-                              : 'border-border-subtle text-text'
+                              : 'border-border-strong bg-surface text-text'
                           }`}
                         >
                           {v}
@@ -556,7 +560,7 @@ export function OrdemPage() {
                           className={`min-h-12 rounded-control border px-3 text-sm ${
                             respostas[item.id] === o
                               ? 'border-accent bg-accent text-on-accent'
-                              : 'border-border-subtle text-text'
+                              : 'border-border-strong bg-surface text-text'
                           }`}
                         >
                           {o}
@@ -582,7 +586,7 @@ export function OrdemPage() {
                             className={`min-h-12 rounded-control border px-3 text-sm ${
                               ativa
                                 ? 'border-accent bg-accent text-on-accent'
-                                : 'border-border-subtle text-text'
+                                : 'border-border-strong bg-surface text-text'
                             }`}
                           >
                             {o}
@@ -596,16 +600,16 @@ export function OrdemPage() {
                       type="date"
                       defaultValue={respostas[item.id] ?? ''}
                       onBlur={(e) => e.target.value && void responder(item, e.target.value)}
-                      className="mt-2 min-h-12 w-full rounded-control border border-border-subtle px-3 text-sm text-text"
+                      className="mt-2 min-h-12 w-full rounded-control border border-border-strong bg-surface px-3 text-sm text-text"
                     />
                   ) : item.kind === 'photo' ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
                       onClick={() => void responder(item, String((Number(respostas[item.id]) || 0) + 1))}
-                      className="mt-2 min-h-12 w-full rounded-control border border-border-subtle px-3 text-sm text-text"
+                      className="mt-2 min-h-12 w-full"
                     >
                       Registrar foto tirada ({Number(respostas[item.id]) || 0})
-                    </button>
+                    </Button>
                   ) : item.kind === 'measurement' ? (
                     /*
                      * PONTO DE MEDIÇÃO (metrologia N0) NÃO SE RESPONDE COMO TEXTO.
@@ -625,7 +629,7 @@ export function OrdemPage() {
                       inputMode={item.kind === 'number' ? 'decimal' : 'text'}
                       defaultValue={respostas[item.id] ?? ''}
                       onBlur={(e) => void responder(item, e.target.value)}
-                      className="mt-2 min-h-12 w-full rounded-control border border-border-subtle px-3 text-sm text-text"
+                      className="mt-2 min-h-12 w-full rounded-control border border-border-strong bg-surface px-3 text-sm text-text"
                     />
                   )}
 
@@ -663,16 +667,16 @@ export function OrdemPage() {
               ['after', 'Depois'],
             ] as const
           ).map(([finalidade, rotulo]) => (
-            <button
+            <Button
               key={finalidade}
-              type="button"
+              variant="secondary"
               onClick={() => void comAviso(`foto:${finalidade}`, () => capturarFoto(id, finalidade))}
               disabled={enviando !== null}
-              className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-control border border-border-subtle bg-surface px-3 text-sm font-medium text-text"
+              className="min-h-12 flex-1"
             >
               <Camera aria-hidden className="size-4" />
               {rotulo}
-            </button>
+            </Button>
           ))}
         </div>
 
@@ -689,7 +693,9 @@ export function OrdemPage() {
                   aparelho" de "chegou ao servidor". Um visto único para as duas
                   coisas faria o técnico ir embora achando que enviou.
                 */}
-                <span className={`shrink-0 text-xs ${a.estado === 'falhou' ? 'text-danger' : 'text-muted'}`}>
+                <span
+                  className={`shrink-0 text-xs ${a.estado === 'falhou' ? 'text-bad-text' : 'text-muted'}`}
+                >
                   {a.estado === 'enviado'
                     ? 'enviada'
                     : a.estado === 'falhou'
@@ -738,15 +744,15 @@ export function OrdemPage() {
                       {s.on_hand} {s.unit} · {s.warehouse_name}
                     </span>
                   </span>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
                     onClick={() => void consumirPeca(s, 1)}
                     disabled={enviando !== null}
                     aria-label={`Usei uma unidade de ${s.name}`}
-                    className="min-h-11 shrink-0 rounded-control border border-border-subtle px-3 text-sm font-medium text-text"
+                    className="min-h-11 shrink-0"
                   >
                     usei 1
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -769,7 +775,7 @@ export function OrdemPage() {
             value={diagnostico}
             onChange={(e) => setDiagnostico(e.target.value)}
             rows={3}
-            className="rounded-control border border-border-subtle bg-surface p-2 text-sm text-text"
+            className="rounded-control border border-border-strong bg-surface p-2 text-sm text-text"
           />
         </div>
 
@@ -782,7 +788,7 @@ export function OrdemPage() {
             value={resolucao}
             onChange={(e) => setResolucao(e.target.value)}
             rows={3}
-            className="rounded-control border border-border-subtle bg-surface p-2 text-sm text-text"
+            className="rounded-control border border-border-strong bg-surface p-2 text-sm text-text"
           />
           {/*
             A PROMESSA PRECISA SER DITA, porque ela não é óbvia.
@@ -800,7 +806,7 @@ export function OrdemPage() {
          * HORA DE INÍCIO E DE TÉRMINO (D-3): o servidor recusa concluir sem elas. Perguntar aqui evita
          * que a conclusão volte recusada horas depois, quando a rede voltar.
          */}
-        <fieldset className="flex flex-col gap-2">
+        <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="text-xs text-subtle">Horário do atendimento (obrigatório para concluir)</legend>
           {(
             [
@@ -815,15 +821,11 @@ export function OrdemPage() {
                 aria-label={`Hora de ${rotulo.toLowerCase()} do atendimento`}
                 value={valor}
                 onChange={(e) => mudar(e.target.value)}
-                className="min-h-11 flex-1 rounded-control border border-border-subtle bg-surface px-2 text-sm"
+                className="min-h-11 min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-2 text-sm"
               />
-              <button
-                type="button"
-                onClick={() => mudar(agoraNoCampo())}
-                className="min-h-11 rounded-control border border-border-subtle px-3 text-xs text-text"
-              >
+              <Button variant="secondary" onClick={() => mudar(agoraNoCampo())} className="min-h-11">
                 Agora
-              </button>
+              </Button>
             </label>
           ))}
           {horaInicio && horaFim && !horasOk && (
@@ -928,9 +930,9 @@ export function OrdemPage() {
           </p>
         ) : (
           possiveis.map((t) => (
-            <button
+            <Button
               key={t.to_key}
-              type="button"
+              variant="secondary"
               onClick={() => void mudarSituacao(t.to_key)}
               // A mudança que já está na fila não é pedida duas vezes: o
               // segundo pedido voltaria como conflito e iria para a atenção.
@@ -953,10 +955,10 @@ export function OrdemPage() {
                     ? 'Escolha o parecer do equipamento antes de concluir'
                     : undefined
               }
-              className="min-h-12 rounded-control border border-border-subtle bg-surface px-3 text-sm font-medium text-text"
+              className="min-h-12"
             >
               {rotulos.get(t.to_key) ?? t.to_key}
-            </button>
+            </Button>
           ))
         )}
       </section>
