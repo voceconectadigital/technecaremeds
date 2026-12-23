@@ -52,7 +52,7 @@ import {
   type Dispositivo,
 } from './dispositivo';
 import { FilaDeSaida, type ComandoNaFila, type PendenciaDeAtencao, type EstadoDaFila } from './fila';
-import { identidadeAtual } from './identidade';
+import { confirmarUsuario, identidadeAtual } from './identidade';
 import {
   ErroDeSessaoExpirada,
   Sincronizacao,
@@ -350,10 +350,40 @@ export function CampoProvider({
   const expirouRef = useRef<string | null>(null);
   const sessaoExpirada = expirouNoToken !== null && expirouNoToken === token;
 
+  /*
+   * QUEM É A PESSOA, PELO CADASTRO, e não pelo que ela digitou ao entrar.
+   *
+   * O e-mail pode ser corrigido com a sessão aberta. Confere ao abrir, a cada
+   * entrada e de tempos em tempos, ANTES da fila, que decide por ele de quem é
+   * cada comando. Sem resposta, vale o que o aparelho já sabe.
+   */
+  const confirmado = useRef<{ token: string | null; em: number } | null>(null);
+  const confirmarPessoa = useCallback(async () => {
+    const doToken = credencial().token;
+    const c = confirmado.current;
+    if (c && c.token === doToken && Date.now() - c.em < 15 * 60_000) return;
+    const controle = new AbortController();
+    const limite = window.setTimeout(() => controle.abort(), 8_000);
+    try {
+      const r = await fetch(`${API}/me/session`, { headers: cabecalhos(), signal: controle.signal });
+      if (!r.ok) return;
+      const { user } = (await r.json()) as { user?: { id: string; email: string } };
+      // Trocou de sessão enquanto esperava: a resposta é de outra pessoa.
+      if (!user || credencial().token !== doToken) return;
+      confirmarUsuario(user);
+      confirmado.current = { token: doToken, em: Date.now() };
+    } catch {
+      /* sem rede: a próxima passada tenta de novo */
+    } finally {
+      window.clearTimeout(limite);
+    }
+  }, []);
+
   const passada = useCallback(async () => {
     if (!sincronizacao || !temSessaoRef.current) return;
     setSincronizando(true);
     try {
+      await confirmarPessoa();
       const r = await sincronizacao.rodar();
       setUltimoResultado(r);
       // O que a tentativa descobriu vale mais do que o palpite do sistema.
