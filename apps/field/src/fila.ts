@@ -55,6 +55,8 @@
 export interface Identidade {
   organizacao: string | null;
   usuario: string | null;
+  /** E-mails que esta mesma pessoa já teve neste aparelho. Ver `identidade.ts`. */
+  emailsAnteriores?: string[];
 }
 
 /**
@@ -74,8 +76,9 @@ export interface Identidade {
 export function mesmaIdentidade(dono: Identidade | null | undefined, atual: Identidade | null): boolean {
   if (!dono || !atual) return true;
   if (dono.organizacao && atual.organizacao && dono.organizacao !== atual.organizacao) return false;
-  if (dono.usuario && atual.usuario && dono.usuario !== atual.usuario) return false;
-  return true;
+  if (!dono.usuario || !atual.usuario || dono.usuario === atual.usuario) return true;
+  // O cadastro trocou de e-mail: o trabalho feito com o anterior é da mesma pessoa.
+  return atual.emailsAnteriores?.includes(dono.usuario) ?? false;
 }
 
 /** O que o aparelho manda quando reencontra sinal. */
