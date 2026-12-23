@@ -21,8 +21,9 @@
  */
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { CirclePlus, FileText, Home, Wrench } from 'lucide-react';
-import { cn } from '@aurora/ui';
+import { CirclePlus, FileText, Home, User, Wrench } from 'lucide-react';
+import { MARCA } from '@aurora/app-kit';
+import { CabecalhoDoAplicativo, cn } from '@aurora/ui';
 
 interface Destino {
   para: string;
@@ -63,9 +64,33 @@ export function Casca({ titulo, subtitulo, acoes, children }: CascaProps) {
         Pular para o conteúdo
       </a>
 
+      <CabecalhoDoAplicativo
+        logo={MARCA.logoHorizontal}
+        logoEscuro={MARCA.logoHorizontalEscuro}
+        produto={MARCA.produto}
+        aplicativo={MARCA.portal.nomeNaTela}
+        inicio={(marca) => (
+          <Link to="/" className="flex min-h-11 items-center gap-3 rounded-control">
+            {marca}
+          </Link>
+        )}
+      >
+        <Link
+          to="/conta"
+          aria-current={caminho === '/conta' ? 'page' : undefined}
+          className={cn(
+            'flex min-h-11 items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors',
+            caminho === '/conta' ? 'bg-accent-soft text-accent-text' : 'text-text hover:bg-surface-hover'
+          )}
+        >
+          <User aria-hidden="true" className="size-5" />
+          Minha conta
+        </Link>
+      </CabecalhoDoAplicativo>
+
       <section
         aria-labelledby="titulo-do-portal"
-        className="flex flex-col gap-2 border-b border-border bg-surface px-4 py-3 sm:flex-row sm:items-start sm:justify-between"
+        className="flex flex-col gap-2 border-b border-border bg-surface px-4 py-3 sm:order-2 sm:flex-row sm:items-start sm:justify-between"
       >
         <div className="min-w-0">
           <h1 id="titulo-do-portal" className="truncate text-xl font-semibold text-text">
@@ -73,14 +98,7 @@ export function Casca({ titulo, subtitulo, acoes, children }: CascaProps) {
           </h1>
           {subtitulo && <p className="mt-0.5 text-sm text-muted">{subtitulo}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {acoes}
-          {caminho !== '/conta' && (
-            <Link to="/conta" className="inline-flex min-h-8 items-center text-sm text-accent-text underline">
-              Minha conta
-            </Link>
-          )}
-        </div>
+        {acoes && <div className="flex flex-wrap items-center gap-2">{acoes}</div>}
       </section>
 
       <main
@@ -88,7 +106,7 @@ export function Casca({ titulo, subtitulo, acoes, children }: CascaProps) {
         // `tabIndex={0}`: a região rola, e uma região que rola sem nada focável
         // dentro é uma região que só o mouse alcança.
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-auto p-4 pb-24 outline-none sm:pb-4"
+        className="min-h-0 flex-1 overflow-auto p-4 pb-24 outline-none sm:order-3 sm:pb-4"
       >
         {children}
       </main>
@@ -96,13 +114,14 @@ export function Casca({ titulo, subtitulo, acoes, children }: CascaProps) {
       {/*
         A BARRA FICA EMBAIXO no celular e em cima no desktop.
 
-        `order` no flex faz isso sem duplicar a marcação — e a ordem do DOM
+        `order` no flex faz isso sem duplicar a marcação (a marca, sem `order`,
+        continua em primeiro) — e a ordem do DOM
         continua sendo cabeçalho → conteúdo → navegação, que é a ordem que o
         leitor de tela lê e a que o teclado percorre.
       */}
       <nav
         aria-label="Navegação do portal"
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface sm:static sm:order-first sm:border-t-0 sm:border-b"
+        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface sm:static sm:order-1 sm:border-t-0 sm:border-b"
       >
         {DESTINOS.map((d) => {
           const ativo = d.para === '/' ? caminho === '/' : caminho.startsWith(d.para);

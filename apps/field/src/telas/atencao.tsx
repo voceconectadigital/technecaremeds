@@ -18,6 +18,7 @@
  *   3. O QUE FAZER, com as duas saídas nomeadas — e nenhuma delas sendo um
  *      botão de "sumir com isto".
  */
+import { Button } from '@aurora/ui';
 import { useEffect, useState } from 'react';
 import { useCampo } from '../campo';
 import type { ComandoNaFila, PendenciaDeAtencao } from '../fila';
@@ -156,7 +157,7 @@ export function AtencaoPage() {
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4">
-      <h1 className="text-lg font-semibold text-text">Precisa da sua atenção</h1>
+      <h1 className="text-xl font-semibold text-text">Precisa da sua atenção</h1>
 
       {orfaos.size > 0 && (
         <section aria-labelledby="orfaos" className="flex flex-col gap-3">
@@ -168,60 +169,60 @@ export function AtencaoPage() {
             enviar, ou descarte o que não vale mais.
           </p>
           {[...orfaos].map(([agregado, comandos]) => (
-            <div key={agregado} className="rounded-panel border border-border-strong bg-surface p-3">
+            <div key={agregado} className="rounded-card border border-card-border bg-surface shadow-card p-3">
               <ul className="flex flex-col gap-2">
                 {comandos.map((c) => (
                   <li key={c.id} className="flex flex-col">
                     <p className="text-sm font-medium text-text">{c.rotulo}</p>
                     <Trabalho corpo={c.corpo} />
                     {confirmando === c.id ? (
-                      <div className="mt-2 rounded-control border border-danger p-2">
+                      <div className="mt-2 rounded-control border border-bad p-2">
                         <p className="text-xs text-text">
                           Isto apaga do aparelho esta ação. Não dá para recuperar depois.
                         </p>
                         <div className="mt-2 flex gap-2">
-                          <button
-                            type="button"
+                          <Button
+                            variant="danger"
                             onClick={() => void descartar(c.id).then(() => setConfirmando(null))}
-                            className="min-h-11 flex-1 rounded-control bg-danger px-3 text-sm font-medium text-on-danger"
+                            className="min-h-11 flex-1"
                           >
                             Apagar mesmo assim
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="secondary"
                             onClick={() => setConfirmando(null)}
-                            className="min-h-11 flex-1 rounded-control border border-border-subtle px-3 text-sm text-text"
+                            className="min-h-11 flex-1"
                           >
                             Cancelar
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ) : (
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
                         onClick={() => setConfirmando(c.id)}
-                        className="mt-1 min-h-11 self-start rounded-control px-3 text-xs text-subtle"
+                        className="mt-1 min-h-11 self-start"
                       >
                         Descartar esta ação
-                      </button>
+                      </Button>
                     )}
                   </li>
                 ))}
               </ul>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => void desbloquear(agregado)}
-                className="mt-3 min-h-12 w-full rounded-control border border-border-subtle bg-surface px-3 text-sm font-medium text-text"
+                className="mt-3 min-h-12 w-full"
               >
                 {comandos.length === 1 ? 'Soltar para enviar' : `Soltar as ${comandos.length} para enviar`}
-              </button>
+              </Button>
             </div>
           ))}
         </section>
       )}
 
       {pendencias.length === 0 && orfaos.size > 0 ? null : pendencias.length === 0 ? (
-        <div className="rounded-panel border border-border-subtle bg-surface p-4">
+        <div className="rounded-card border border-card-border bg-surface shadow-card p-4">
           <p className="text-sm font-medium text-text">Nada parado</p>
           <p className="mt-1 text-sm text-muted">
             Quando o servidor recusar alguma coisa que você fez — porque a ordem mudou enquanto você estava
@@ -235,7 +236,7 @@ export function AtencaoPage() {
             return (
               <li
                 key={p.id}
-                className="rounded-panel border border-border-strong bg-surface p-3"
+                className="rounded-card border border-card-border bg-surface shadow-card p-3"
                 aria-labelledby={`conflito-${p.id}`}
               >
                 <h2 id={`conflito-${p.id}`} className="text-sm font-semibold text-text">
@@ -244,7 +245,7 @@ export function AtencaoPage() {
                 <p className="mt-0.5 text-xs text-subtle">
                   Recusado em {QUANDO.format(new Date(p.recusadoEm))}
                 </p>
-                <p className="mt-2 text-sm text-danger">{p.mensagem}</p>
+                <p className="mt-2 text-sm text-bad-text">{p.mensagem}</p>
 
                 <Trabalho corpo={p.corpo} />
 
@@ -271,20 +272,20 @@ export function AtencaoPage() {
                   {/* Rascunho de OS que saiu do aparelho não é comando: não há o que reenviar. */}
                   {p.codigo !== RASCUNHO_DE_OS_REVOGADA && (
                     <>
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
                         onClick={() => void resolverAtencao(p.id, { desbloquear: true })}
-                        className="min-h-12 rounded-control border border-border-subtle bg-surface px-3 text-sm font-medium text-text"
+                        className="min-h-12"
                       >
                         Tentar de novo agora
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        variant="ghost"
                         onClick={() => void resolverAtencao(p.id, { desbloquear: false })}
-                        className="min-h-12 rounded-control px-3 text-sm text-muted"
+                        className="min-h-12"
                       >
                         Já resolvi de outro jeito
-                      </button>
+                      </Button>
                     </>
                   )}
 
@@ -295,35 +296,31 @@ export function AtencaoPage() {
                     de gente numa tela que mostra o que está sendo jogado fora.
                   */}
                   {confirmando === p.id ? (
-                    <div className="rounded-control border border-danger p-2">
+                    <div className="rounded-control border border-bad p-2">
                       <p className="text-xs text-text">
                         Isto apaga do aparelho o que você escreveu acima. Não dá para recuperar depois.
                       </p>
                       <div className="mt-2 flex gap-2">
-                        <button
-                          type="button"
+                        <Button
+                          variant="danger"
                           onClick={() => void descartar(p.id).then(() => setConfirmando(null))}
-                          className="min-h-11 flex-1 rounded-control bg-danger px-3 text-sm font-medium text-on-danger"
+                          className="min-h-11 flex-1"
                         >
                           Apagar mesmo assim
-                        </button>
-                        <button
-                          type="button"
+                        </Button>
+                        <Button
+                          variant="secondary"
                           onClick={() => setConfirmando(null)}
-                          className="min-h-11 flex-1 rounded-control border border-border-subtle px-3 text-sm text-text"
+                          className="min-h-11 flex-1"
                         >
                           Cancelar
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmando(p.id)}
-                      className="min-h-11 rounded-control px-3 text-xs text-subtle"
-                    >
+                    <Button variant="ghost" onClick={() => setConfirmando(p.id)} className="min-h-11">
                       Descartar este trabalho
-                    </button>
+                    </Button>
                   )}
                 </div>
               </li>

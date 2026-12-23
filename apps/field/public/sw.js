@@ -21,10 +21,18 @@
  * saiu do aparelho, e apagaria o trabalho da fila achando que chegou.
  */
 
-const CASCO = 'aurora-campo-casco-v1';
+const CASCO = 'aurora-campo-casco-v2';
 
 /** O que existe com nome fixo, e portanto pode ser listado. */
-const ESSENCIAL = ['/', '/index.html', '/manifest.webmanifest', '/icone.svg', '/marca/itech-icone-192.png'];
+const ESSENCIAL = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/icone.svg',
+  '/marca/itech-icone-192.png',
+  '/marca/itech-logo.webp',
+  '/marca/itech-logo-escuro.webp',
+];
 
 /**
  * OS PEDAÇOS DA BUILD PRECISAM ENTRAR NO CACHE NA INSTALAÇÃO — e esta função é
@@ -60,6 +68,13 @@ async function pedacosDaBuild() {
     // é deliberadamente estreita: só o que começa com `/` e mora nesta origem.
     for (const m of html.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css))"/g)) {
       achados.add(m[1]);
+    }
+    // As fontes só aparecem DENTRO da folha de estilo.
+    for (const folha of [...achados].filter((u) => u.endsWith('.css'))) {
+      const css = await fetch(folha)
+        .then((f) => (f.ok ? f.text() : ''))
+        .catch(() => '');
+      for (const m of css.matchAll(/url\(["']?(\/[^"')]+\.woff2)["']?\)/g)) achados.add(m[1]);
     }
     return [...achados];
   } catch {

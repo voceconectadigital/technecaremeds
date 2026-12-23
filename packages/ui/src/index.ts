@@ -110,6 +110,7 @@ export {
 } from './components/charts-tempo';
 export { Thumb, type ThumbProps } from './components/thumb';
 export { Logo, type LogoProps } from './components/logo';
+export { CabecalhoDoAplicativo, type CabecalhoDoAplicativoProps } from './components/cabecalho-do-aplicativo';
 export {
   Section,
   Toolbar,

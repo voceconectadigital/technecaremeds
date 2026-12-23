@@ -24,6 +24,7 @@
  * alterada pelo aplicativo perde valor num documento assinado, e é o tipo de
  * conveniência que ninguém percebe até um contrato ser questionado.
  */
+import { Button } from '@aurora/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Eraser } from 'lucide-react';
 
@@ -158,7 +159,7 @@ export function Assinatura({
           value={nome}
           onChange={(e) => aoMudarNome(e.target.value)}
           autoCapitalize="words"
-          className="min-h-12 rounded-control border border-border-subtle bg-surface px-3 text-sm text-text"
+          className="min-h-12 rounded-control border border-border-strong bg-surface px-3 text-sm text-text"
         />
       </div>
 
@@ -171,7 +172,7 @@ export function Assinatura({
           value={documento}
           onChange={(e) => aoMudarDocumento(e.target.value)}
           inputMode="numeric"
-          className="min-h-12 rounded-control border border-border-subtle bg-surface px-3 text-sm text-text"
+          className="min-h-12 rounded-control border border-border-strong bg-surface px-3 text-sm text-text"
         />
       </div>
 
@@ -188,27 +189,22 @@ export function Assinatura({
         onPointerLeave={terminar}
         aria-label="Área de assinatura"
         role="img"
-        className="h-40 w-full touch-none rounded-panel border border-dashed border-border-strong bg-white"
+        className="h-40 w-full touch-none rounded-card border border-dashed border-border-strong bg-white"
       />
 
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={limpar}
-          disabled={!temTraco}
-          className="flex min-h-12 items-center gap-1.5 rounded-control border border-border-subtle px-3 text-sm text-muted"
-        >
+        <Button variant="secondary" onClick={limpar} disabled={!temTraco} className="min-h-12">
           <Eraser aria-hidden className="size-4" />
           Limpar
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="primary"
           onClick={() => void colher()}
           disabled={!podeColher}
-          className="min-h-12 flex-1 rounded-control bg-accent px-3 text-sm font-semibold text-on-accent disabled:opacity-50"
+          className="min-h-12 flex-1"
         >
           Guardar assinatura
-        </button>
+        </Button>
       </div>
 
       {!podeColher && (

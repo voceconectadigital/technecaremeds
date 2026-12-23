@@ -3,6 +3,7 @@
  */
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
+import { LogOut } from 'lucide-react';
 import { Button, Card, FormularioDeSenha, useToast } from '@aurora/ui';
 import { useApiMutation, useApiQuery, useSession, useEncerrarSessao, type ApiError } from '@aurora/app-kit';
 import { authChangePassword, authConfig, type AuthConfig, type LoginResult } from '@aurora/contracts';
@@ -29,6 +30,21 @@ export function ContaPage() {
   return (
     <Casca titulo="Minha conta">
       <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
+        <Card>
+          <div className="flex flex-col gap-3 p-4">
+            <h2 className="text-base font-semibold text-text">Sair do portal</h2>
+            <p className="text-sm text-muted">Para entrar de novo, use o seu e-mail e a sua senha.</p>
+            <Button
+              variant="secondary"
+              fullWidth
+              className="min-h-12"
+              icon={<LogOut className="size-4" />}
+              onClick={() => void encerrarSessao().then(() => navigate({ to: '/entrar' }))}
+            >
+              Sair
+            </Button>
+          </div>
+        </Card>
         {config?.provider === 'password' && (
           <Card>
             <div className="flex flex-col gap-4 p-4">
@@ -47,13 +63,6 @@ export function ContaPage() {
             </div>
           </Card>
         )}
-        <Button
-          variant="secondary"
-          className="min-h-12"
-          onClick={() => void encerrarSessao().then(() => navigate({ to: '/entrar' }))}
-        >
-          Sair
-        </Button>
       </div>
     </Casca>
   );

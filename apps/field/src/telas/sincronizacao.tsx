@@ -16,6 +16,7 @@
  * Somá-las num número só faria as duas últimas sumirem dentro da primeira, que
  * é sempre a maior.
  */
+import { Button } from '@aurora/ui';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { CloudOff, KeyRound, RefreshCw } from 'lucide-react';
@@ -74,9 +75,9 @@ export function SincronizacaoPage() {
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4">
-      <h1 className="text-lg font-semibold text-text">Sincronização</h1>
+      <h1 className="text-xl font-semibold text-text">Sincronização</h1>
 
-      <div className="rounded-panel border border-border-subtle bg-surface p-3">
+      <div className="rounded-card border border-card-border bg-surface shadow-card p-3">
         <p className="flex items-center gap-2 text-sm text-text">
           {online ? (
             <>
@@ -105,7 +106,7 @@ export function SincronizacaoPage() {
             : 'Este aparelho ainda não baixou o seu dia.'}
         </p>
         {ultimoResultado?.falha && !sessaoExpirada && (
-          <p className="mt-1 text-xs text-danger">{mensagemParaATela(ultimoResultado.falha)}</p>
+          <p className="mt-1 text-xs text-bad-text">{mensagemParaATela(ultimoResultado.falha)}</p>
         )}
 
         {sessaoExpirada && (
@@ -117,35 +118,35 @@ export function SincronizacaoPage() {
            * fez (ver `Identidade`), e saem sozinhos quando a MESMA pessoa entra
            * de novo — sair aqui não apaga nada.
            */
-          <div role="alert" className="mt-2 rounded-control border border-danger p-2">
-            <p className="flex items-center gap-2 text-sm font-medium text-danger">
+          <div role="alert" className="mt-2 rounded-control border border-bad p-2">
+            <p className="flex items-center gap-2 text-sm font-medium text-bad-text">
               <KeyRound aria-hidden className="size-4" />
               Sessão expirada — entre de novo
             </p>
             <p className="mt-1 text-xs text-muted">
               O seu trabalho continua guardado neste aparelho e será enviado assim que você entrar.
             </p>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => {
                 signOut();
                 void navigate({ to: '/entrar' });
               }}
-              className="mt-2 min-h-12 w-full rounded-control border border-danger px-3 text-sm font-medium text-danger"
+              className="mt-2 min-h-12 w-full border-bad text-bad-text"
             >
               Entrar de novo
-            </button>
+            </Button>
           </div>
         )}
 
-        <button
-          type="button"
+        <Button
+          variant="primary"
           onClick={() => void sincronizar({ manual: true })}
           disabled={sincronizando}
-          className="mt-3 min-h-12 w-full rounded-control bg-accent px-4 text-sm font-semibold text-on-accent"
+          className="mt-3 min-h-12 w-full px-4"
         >
           {sincronizando ? 'Sincronizando…' : 'Sincronizar agora'}
-        </button>
+        </Button>
       </div>
 
       {tudoEnviado ? (
@@ -155,7 +156,7 @@ export function SincronizacaoPage() {
          * marca de "salvo no aparelho", e a diferença entre as duas é a única
          * coisa que importa aqui.
          */
-        <div className="rounded-panel border border-border-subtle bg-surface p-4">
+        <div className="rounded-card border border-card-border bg-surface shadow-card p-4">
           <p className="text-sm font-medium text-text">Tudo enviado</p>
           <p className="mt-1 text-sm text-muted">
             Nada do seu trabalho está esperando neste aparelho. Você pode encerrar o turno.
@@ -220,7 +221,7 @@ export function SincronizacaoPage() {
 
           {(estado.bloqueados > 0 || estado.atencao > 0) && (
             <section aria-labelledby="parados" className="flex flex-col gap-2">
-              <h2 id="parados" className="text-sm font-semibold text-danger">
+              <h2 id="parados" className="text-sm font-semibold text-bad-text">
                 Esperando a sua decisão ({estado.atencao + estado.bloqueados})
               </h2>
               <p className="text-sm text-muted">
@@ -229,7 +230,7 @@ export function SincronizacaoPage() {
               </p>
               <Link
                 to="/atencao"
-                className="flex min-h-12 items-center justify-center rounded-control border border-danger px-3 text-sm font-medium text-danger"
+                className="flex min-h-12 items-center justify-center rounded-control border border-bad px-3 text-sm font-medium text-bad-text"
               >
                 Ver o que precisa da sua atenção
               </Link>

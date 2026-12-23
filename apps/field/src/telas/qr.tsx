@@ -19,6 +19,7 @@
  * pior do que um campo onde se digita o número do patrimônio — que está escrito
  * na mesma etiqueta, logo abaixo do quadrado.
  */
+import { Button } from '@aurora/ui';
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { QrCode, ScanLine } from 'lucide-react';
@@ -106,22 +107,22 @@ export function QrPage() {
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4">
-      <h1 className="text-lg font-semibold text-text">Ler etiqueta</h1>
+      <h1 className="text-xl font-semibold text-text">Ler etiqueta</h1>
 
       {temLeitor === null ? (
         <p className="text-sm text-muted" role="status">
           Vendo o que este aparelho consegue fazer…
         </p>
       ) : temLeitor ? (
-        <button
-          type="button"
+        <Button
+          variant="primary"
           onClick={() => void abrirLeitor()}
           disabled={lendo}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-control bg-accent px-4 text-base font-semibold text-on-accent"
+          className="min-h-14 px-4 text-base"
         >
           <ScanLine aria-hidden className="size-5" />
           {lendo ? 'Aponte para a etiqueta…' : 'Abrir a câmera'}
-        </button>
+        </Button>
       ) : (
         /*
          * SEM LEITOR, A TELA DIZ POR QUÊ — e não some com o botão.
@@ -130,7 +131,7 @@ export function QrPage() {
          * ela fez de errado. Dizer que este navegador não lê código, e oferecer
          * o número, resolve o problema dela na mesma tela.
          */
-        <p className="rounded-panel border border-border-subtle bg-surface p-3 text-sm text-muted">
+        <p className="rounded-card border border-card-border bg-surface shadow-card p-3 text-sm text-muted">
           Este navegador não lê códigos. Digite abaixo o número de patrimônio — ele está impresso na mesma
           etiqueta, logo abaixo do quadrado. No aplicativo instalado, a câmera funciona.
         </p>
@@ -148,16 +149,16 @@ export function QrPage() {
             inputMode="text"
             autoCapitalize="characters"
             placeholder="PAT-ALFA-001"
-            className="min-h-12 flex-1 rounded-control border border-border-subtle bg-surface px-3 text-sm text-text"
+            className="min-h-12 flex-1 rounded-control border border-border-strong bg-surface px-3 text-sm text-text"
           />
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             onClick={() => resolver(digitado)}
             disabled={digitado.trim().length === 0}
-            className="min-h-12 rounded-control border border-border-subtle px-3 text-sm font-medium text-text"
+            className="min-h-12"
           >
             Buscar
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -169,7 +170,7 @@ export function QrPage() {
          * do escopo baixado hoje. "Não existe" faria o técnico concluir que a
          * etiqueta está errada e procurar um problema que não há.
          */
-        <div className="rounded-panel border border-border-subtle bg-surface p-3">
+        <div className="rounded-card border border-card-border bg-surface shadow-card p-3">
           <p className="text-sm font-medium text-text">Não encontrei no aparelho</p>
           <p className="mt-1 text-sm text-muted">
             Nada com o código <span className="font-medium text-text">{semResultado}</span> foi baixado neste
@@ -180,7 +181,7 @@ export function QrPage() {
       )}
 
       {achado && (
-        <div className="rounded-panel border border-border-subtle bg-surface p-3">
+        <div className="rounded-card border border-card-border bg-surface shadow-card p-3">
           <p className="flex items-center gap-2 text-xs font-medium text-subtle">
             <QrCode aria-hidden className="size-3.5" />
             {achado.asset_number ?? achado.tag ?? 'sem patrimônio'}

@@ -292,10 +292,10 @@
      */
     /*
      * Desde 09/10/2026: Plus Jakarta Sans, HOSPEDADA CONOSCO
-     * (@fontsource-variable/plus-jakarta-sans, importada pela web e pelo
-     * portal). Nenhuma CDN: o arquivo sai no próprio pacote. Onde a face não
-     * é carregada (o Campo, que funciona sem rede) a pilha do sistema
-     * continua valendo — a indireção é a mesma de antes.
+     * (@fontsource-variable/plus-jakarta-sans, importada pela web, pelo
+     * portal e pelo campo). Nenhuma CDN: o arquivo sai no próprio pacote, e o
+     * campo o guarda no aparelho para usar sem rede. Se a face faltar, vale a
+     * pilha do sistema.
      */
     --aurora-font-sans:
       'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,

@@ -19,10 +19,12 @@
  * ser "deve ser o aparelho" e passa a ser uma linha com nome.
  */
 import { useEffect, useState } from 'react';
-import { CircleCheck, CircleX, Loader } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { CircleCheck, CircleX, KeyRound, Loader, LogOut } from 'lucide-react';
 import { useSession } from '@aurora/app-kit';
-import { FormularioDeSenha } from '@aurora/ui';
+import { Button, Card, FormularioDeSenha } from '@aurora/ui';
 import { API, useCampo } from '../campo';
+import { identidadeAtual } from '../identidade';
 import { armazenamentoIndexedDb, conferirConformidade, type ResultadoDeConformidade } from '../armazenamento';
 
 function tamanho(bytes: number | null): string {
@@ -35,6 +37,8 @@ function tamanho(bytes: number | null): string {
 export function PerfilPage() {
   const { dispositivo, base, arquivos, estado, anexosEstado } = useCampo();
   const { signOut } = useSession();
+  const navigate = useNavigate();
+  const usuario = identidadeAtual()?.usuario;
 
   const [espaco, setEspaco] = useState<number | null | 'carregando'>('carregando');
   const [conformidade, setConformidade] = useState<ResultadoDeConformidade[] | 'rodando' | null>(null);
@@ -109,9 +113,59 @@ export function PerfilPage() {
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4">
-      <h1 className="text-lg font-semibold text-text">Este aparelho</h1>
+      <h1 className="text-xl font-semibold text-text">Este aparelho</h1>
 
-      <dl className="overflow-hidden rounded-panel border border-border-subtle bg-surface">
+      <Card as="section" className="flex flex-col gap-3 p-4">
+        <h2 id="sair" className="text-base font-semibold text-text">
+          Sair deste aparelho
+        </h2>
+        {usuario && (
+          <p className="text-sm text-muted">
+            Você entrou como <span className="block font-medium break-words text-text">{usuario}</span>
+          </p>
+        )}
+        {/*
+          O AVISO É OBRIGATÓRIO, e não zelo.
+
+          Sair apaga a credencial, e sem credencial a fila não consegue enviar
+          nada — o trabalho continua guardado e vira inalcançável. Um botão de
+          sair sem esta frase, tocado por engano no fim do turno, transforma
+          oito horas de trabalho num problema de suporte.
+        */}
+        {estado.pendentes + estado.bloqueados + anexosEstado.pendentes > 0 ? (
+          <p className="rounded-control bg-bad-soft px-3 py-2 text-sm text-bad-text">
+            Ainda há trabalho seu esperando para ser enviado. Se sair agora, ele continua guardado neste
+            aparelho, mas só será enviado quando você entrar de novo. Sincronize antes.
+          </p>
+        ) : (
+          <p className="text-sm text-muted">Nada seu está esperando para ser enviado.</p>
+        )}
+        <Button
+          variant="secondary"
+          fullWidth
+          icon={<LogOut className="size-4" />}
+          onClick={() => {
+            // Revoga a sessão no servidor quando há rede; sem rede, sair continua
+            // valendo neste aparelho e o token expira sozinho.
+            const token = localStorage.getItem('aurora:token');
+            if (token && !token.startsWith('local:')) {
+              void fetch(`${API}/auth/logout`, {
+                method: 'POST',
+                headers: { authorization: `Bearer ${token}` },
+              }).catch(() => undefined);
+            }
+            signOut();
+            void navigate({ to: '/entrar' });
+          }}
+          className="min-h-12"
+        >
+          Sair
+        </Button>
+      </Card>
+
+      <TrocarSenha />
+
+      <dl className="overflow-hidden rounded-card border border-card-border bg-surface shadow-card">
         {linhas.map(([rotulo, valor]) => (
           <div
             key={rotulo}
@@ -132,14 +186,14 @@ export function PerfilPage() {
           uma base descartável — o que você fez hoje não é tocado.
         </p>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           onClick={() => void diagnosticar()}
           disabled={conformidade === 'rodando'}
-          className="min-h-12 rounded-control border border-border-subtle bg-surface px-3 text-sm font-medium text-text"
+          className="min-h-12"
         >
           {conformidade === 'rodando' ? 'Conferindo…' : 'Conferir o armazenamento'}
-        </button>
+        </Button>
 
         {conformidade === 'rodando' && (
           <p className="flex items-center gap-2 text-sm text-muted" role="status">
@@ -156,61 +210,19 @@ export function PerfilPage() {
                 className="flex items-start gap-2 rounded-control border border-border-subtle bg-surface px-3 py-2"
               >
                 {r.passou ? (
-                  <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+                  <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-good" />
                 ) : (
-                  <CircleX aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
+                  <CircleX aria-hidden className="mt-0.5 size-4 shrink-0 text-bad-text" />
                 )}
                 <span className="flex flex-col">
                   <span className="text-sm text-text">{r.regra}</span>
-                  {r.detalhe && <span className="text-xs text-danger">{r.detalhe}</span>}
+                  {r.detalhe && <span className="text-xs text-bad-text">{r.detalhe}</span>}
                   <span className="sr-only">{r.passou ? 'passou' : 'reprovou'}</span>
                 </span>
               </li>
             ))}
           </ul>
         )}
-      </section>
-
-      <TrocarSenha />
-
-      <section aria-labelledby="sair" className="flex flex-col gap-2">
-        <h2 id="sair" className="text-sm font-semibold text-text">
-          Sair deste aparelho
-        </h2>
-        {/*
-          O AVISO É OBRIGATÓRIO, e não zelo.
-
-          Sair apaga a credencial, e sem credencial a fila não consegue enviar
-          nada — o trabalho continua guardado e vira inalcançável. Um botão de
-          sair sem esta frase, tocado por engano no fim do turno, transforma
-          oito horas de trabalho num problema de suporte.
-        */}
-        {estado.pendentes + estado.bloqueados + anexosEstado.pendentes > 0 ? (
-          <p className="rounded-control border border-danger p-2 text-sm text-danger">
-            Ainda há trabalho seu esperando para ser enviado. Se sair agora, ele continua guardado neste
-            aparelho, mas só será enviado quando você entrar de novo. Sincronize antes.
-          </p>
-        ) : (
-          <p className="text-sm text-muted">Nada seu está esperando para ser enviado.</p>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            // Revoga a sessão no servidor quando há rede; sem rede, sair continua
-            // valendo neste aparelho e o token expira sozinho.
-            const token = localStorage.getItem('aurora:token');
-            if (token && !token.startsWith('local:')) {
-              void fetch(`${API}/auth/logout`, {
-                method: 'POST',
-                headers: { authorization: `Bearer ${token}` },
-              }).catch(() => undefined);
-            }
-            signOut();
-          }}
-          className="min-h-12 rounded-control border border-border-subtle px-3 text-sm text-muted"
-        >
-          Sair
-        </button>
       </section>
     </div>
   );
@@ -252,8 +264,8 @@ function TrocarSenha() {
   }
 
   return (
-    <section aria-labelledby="senha" className="flex flex-col gap-2">
-      <h2 id="senha" className="text-sm font-semibold text-text">
+    <Card as="section" className="flex flex-col gap-3 p-4">
+      <h2 id="senha" className="text-base font-semibold text-text">
         Senha
       </h2>
       {aviso && (
@@ -271,17 +283,19 @@ function TrocarSenha() {
           onEnviar={({ atual, nova }) => void trocar(atual, nova)}
         />
       ) : (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          fullWidth
+          icon={<KeyRound className="size-4" />}
           onClick={() => {
             setAberto(true);
             setAviso(null);
           }}
-          className="min-h-12 rounded-control border border-border-subtle px-3 text-sm text-muted"
+          className="min-h-12"
         >
           Alterar minha senha
-        </button>
+        </Button>
       )}
-    </section>
+    </Card>
   );
 }

@@ -598,7 +598,7 @@ export function CampoProvider({
      */
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-3 p-6">
-        <h1 className="text-lg font-semibold text-text">Não foi possível abrir a base do aparelho</h1>
+        <h1 className="text-xl font-semibold text-text">Não foi possível abrir a base do aparelho</h1>
         <p className="text-sm text-muted">{erroAoAbrir}</p>
         <p className="text-sm text-muted">
           Sem ela o aplicativo não consegue guardar o seu trabalho quando a rede cair — e por isso ele não
