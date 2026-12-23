@@ -36,6 +36,7 @@ import {
   Dialog,
   EmptyState,
   Field,
+  FormularioDeSenha,
   Input,
   Menu,
   Select,
@@ -52,13 +53,25 @@ import {
   membersInvite,
   membersList,
   membersSetStatus,
+  membersSetPassword,
+  authConfig,
+  type AuthConfig,
+  type Session,
   membersUpdate,
   type Customer,
   type CustomerLocation,
   type Member,
   type MemberDetail,
 } from '@aurora/contracts';
-import { ApiError, Can, useApiMutation, useApiQuery, usePermissions, MARCA } from '@aurora/app-kit';
+import {
+  ApiError,
+  Can,
+  useApiMutation,
+  useApiQuery,
+  usePermissions,
+  MARCA,
+  useSessionQuery,
+} from '@aurora/app-kit';
 import { AppShell } from '../../shell/app-shell';
 import { ErrorScreen } from '../../shell/error-boundary';
 import { GavetaDeAcesso } from './acesso';
@@ -212,6 +225,13 @@ export function MembrosPage() {
   const [vendoAcesso, setVendoAcesso] = useState<Member | null>(null);
   const [editando, setEditando] = useState<Member | null>(null);
   const { can } = usePermissions();
+  const [definindoSenha, setDefinindoSenha] = useState<Member | null>(null);
+  const { data: sessao } = useSessionQuery() as { data: Session | undefined };
+  const { data: config } = useApiQuery(authConfig, undefined, { staleTime: 5 * 60_000 }) as {
+    data: AuthConfig | undefined;
+  };
+  // Sem senha no servidor (desenvolvimento, demonstração) não há o que mostrar.
+  const comSenha = config?.provider === 'password';
 
   const { data, isLoading, isError, error } = useApiQuery(membersList) as {
     data: { items: Member[] } | undefined;
@@ -311,6 +331,21 @@ export function MembrosPage() {
                     <StatusChip tone={situacao.tom} size="sm">
                       {situacao.rotulo}
                     </StatusChip>
+                    {comSenha && m.credential === 'none' && (
+                      <StatusChip tone="warn" size="sm" hint="Ainda não consegue entrar">
+                        Sem senha
+                      </StatusChip>
+                    )}
+                    {comSenha && m.credential === 'temporary' && (
+                      <StatusChip tone="neutral" size="sm" hint="Vale 24 horas; troca no primeiro acesso">
+                        Senha temporária
+                      </StatusChip>
+                    )}
+                    {comSenha && m.credential === 'expired' && (
+                      <StatusChip tone="warn" size="sm" hint="Passou das 24 horas: redefina a senha">
+                        Senha vencida
+                      </StatusChip>
+                    )}
                   </div>
 
                   {can('organization.manage_members') && (
@@ -325,6 +360,11 @@ export function MembrosPage() {
                         editar: () => setEditando(m),
                         acesso: () => setVendoAcesso(m),
                         situacao: (para) => setMudandoSituacao({ membro: m, para }),
+                        // O servidor recusa; a tela só não oferece o que não vai acontecer.
+                        senha:
+                          comSenha && m.status === 'active' && !m.is_owner && m.user_id !== sessao?.user.id
+                            ? () => setDefinindoSenha(m)
+                            : undefined,
                       })}
                     />
                   )}
@@ -335,6 +375,7 @@ export function MembrosPage() {
         )}
       </Card>
 
+      {definindoSenha && <DialogoSenha membro={definindoSenha} onFechar={() => setDefinindoSenha(null)} />}
       {vendoAcesso && <GavetaDeAcesso membro={vendoAcesso} onFechar={() => setVendoAcesso(null)} />}
       <DialogoAdicionar open={adicionando} onOpenChange={setAdicionando} />
       {editando && <DialogoCadastro membro={editando} onFechar={() => setEditando(null)} />}
@@ -353,7 +394,12 @@ type Situacao = 'active' | 'suspended' | 'blocked';
 
 function itensDoMenu(
   m: Member,
-  acoes: { editar: () => void; acesso: () => void; situacao: (para: Situacao) => void }
+  acoes: {
+    editar: () => void;
+    acesso: () => void;
+    situacao: (para: Situacao) => void;
+    senha?: (() => void) | undefined;
+  }
 ) {
   const dono = m.is_owner;
   const motivoDono = 'O proprietário não pode ser suspenso nem bloqueado: transfira a titularidade antes.';
@@ -369,6 +415,12 @@ function itensDoMenu(
     // papel a mais concedido "para destravar".
     { label: 'Ver acesso e permissões', onSelect: acoes.acesso },
   ];
+  if (acoes.senha) {
+    itens.push({
+      label: m.credential === 'none' ? 'Definir senha' : 'Redefinir senha',
+      onSelect: acoes.senha,
+    });
+  }
   if (m.status === 'active') {
     itens.push(
       {
@@ -395,6 +447,56 @@ function itensDoMenu(
     itens.push({ label: 'Desbloquear acesso', onSelect: () => acoes.situacao('active') });
   }
   return itens;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Senha temporária                                                           */
+/* -------------------------------------------------------------------------- */
+
+function DialogoSenha({ membro, onFechar }: { membro: Member; onFechar: () => void }) {
+  const toast = useToast();
+  const nome = membro.name || membro.email;
+  const { data: config } = useApiQuery(authConfig, undefined, { staleTime: 5 * 60_000 }) as {
+    data: AuthConfig | undefined;
+  };
+  const definir = useApiMutation(membersSetPassword, {
+    invalidates: [membersList],
+    onSuccess: () => {
+      toast.success(
+        'Senha temporária definida',
+        `Entregue a ${nome} por um canal seguro. Vale por 24 horas, e a troca é obrigatória no primeiro acesso.`
+      );
+      onFechar();
+    },
+  });
+  const erro = definir.error as ApiError | null;
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(aberto) => {
+        if (!aberto) onFechar();
+      }}
+      title={`${membro.credential === 'none' ? 'Definir' : 'Redefinir'} a senha de ${nome}`}
+      description="A senha é temporária: vale 24 horas, serve só para o primeiro acesso, e as sessões abertas desta pessoa são encerradas. Papel e escopo não mudam."
+    >
+      <FormularioDeSenha
+        rotuloAtual="Sua senha (confirmação)"
+        rotuloNova="Senha temporária"
+        campos={{ atual: 'minha_senha', nova: 'senha_temporaria' }}
+        minima={config?.senha_minima ?? 12}
+        botao="Salvar senha temporária"
+        enviando={definir.isPending}
+        erro={erro ? { campo: erro.field, mensagem: erro.message } : null}
+        onEnviar={({ atual, nova }) =>
+          definir.mutate({
+            params: { id: membro.membership_id },
+            body: { minha_senha: atual, senha_temporaria: nova },
+          })
+        }
+      />
+    </Dialog>
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -467,7 +569,7 @@ function DialogoAdicionar({ open, onOpenChange }: { open: boolean; onOpenChange:
             `${nome} foi adicionado(a)`,
             reaproveitou
               ? `Esta pessoa já usava o ${MARCA.produto} em outra organização e agora tem acesso aqui também.`
-              : 'Para entrar, a pessoa precisa de uma senha definida pela administração da plataforma.'
+              : 'Para entrar, falta a senha: no menu desta pessoa, use "Definir senha".'
           );
           limpar();
           onOpenChange(false);

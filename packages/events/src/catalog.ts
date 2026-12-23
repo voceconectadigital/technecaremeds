@@ -21,6 +21,7 @@ export const EVENT_TYPES = [
   'member.blocked',
   'member.reactivated',
   'member.updated',
+  'member.password_set',
   'member.removed',
   'support_access.granted',
   'support_access.expired',

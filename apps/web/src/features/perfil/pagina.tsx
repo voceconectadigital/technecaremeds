@@ -21,11 +21,18 @@
  * a resposta é uma lista. Sem ela, a pessoa abre um chamado com a equipe de
  * suporte para descobrir o que a própria tela poderia ter dito.
  */
+import { useState } from 'react';
 import { Building2, Clock, Globe, KeyRound, Mail, Shield } from 'lucide-react';
-import { Card, CardHeader, Skeleton, StatusChip, cn } from '@aurora/ui';
-import type { Session } from '@aurora/contracts';
+import { Card, CardHeader, FormularioDeSenha, Skeleton, StatusChip, cn, useToast } from '@aurora/ui';
+import {
+  authChangePassword,
+  authConfig,
+  type AuthConfig,
+  type LoginResult,
+  type Session,
+} from '@aurora/contracts';
 import { AppShell } from '../../shell/app-shell';
-import { useSessionQuery } from '@aurora/app-kit';
+import { useApiMutation, useApiQuery, useSession, useSessionQuery, type ApiError } from '@aurora/app-kit';
 
 export function PerfilPage() {
   const { data, isLoading } = useSessionQuery() as {
@@ -109,6 +116,8 @@ export function PerfilPage() {
             />
           </dl>
         </Card>
+
+        <AlterarSenha />
 
         <Card className="lg:col-span-2">
           <CardHeader
@@ -201,5 +210,41 @@ function Info({
         {nota && <span className="mt-0.5 block text-xs text-muted">{nota}</span>}
       </dd>
     </div>
+  );
+}
+
+/** Trocar a própria senha. Só existe onde há senha (provedor `password`). */
+function AlterarSenha() {
+  const toast = useToast();
+  const { renewToken } = useSession();
+  const [versao, setVersao] = useState(0);
+  const { data: config } = useApiQuery(authConfig, undefined, { staleTime: 5 * 60_000 }) as {
+    data: AuthConfig | undefined;
+  };
+  const trocar = useApiMutation(authChangePassword, {
+    onSuccess: (dados) => {
+      renewToken((dados as LoginResult).token);
+      setVersao((v) => v + 1);
+      toast.success('Senha alterada', 'As outras sessões desta conta foram encerradas.');
+    },
+  });
+  const erro = trocar.error as ApiError | null;
+  if (config?.provider !== 'password') return null;
+
+  return (
+    <Card>
+      <CardHeader title="Alterar minha senha" />
+      <div className="max-w-sm p-4">
+        <FormularioDeSenha
+          key={versao}
+          rotuloAtual="Senha atual"
+          minima={config.senha_minima}
+          botao="Alterar senha"
+          enviando={trocar.isPending}
+          erro={erro ? { campo: erro.field, mensagem: erro.message } : null}
+          onEnviar={({ atual, nova }) => trocar.mutate({ body: { senha_atual: atual, senha_nova: nova } })}
+        />
+      </div>
+    </Card>
   );
 }

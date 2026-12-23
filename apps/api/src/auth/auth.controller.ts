@@ -9,10 +9,9 @@
  * O QUE ESTE CONTROLLER NÃO FAZ, E É DE PROPÓSITO
  * ─────────────────────────────────────────────────────────────────────────────
  *
- *  · NÃO define senha. `aurora.definir_senha` não é concedida a `aurora_app`
- *    (rodapé da migration 0045). Hoje quem define é o comando administrativo,
- *    sob o papel de dono. Uma rota de troca de senha exige senha atual e uma
- *    decisão sobre recuperação por e-mail — e não há transporte de e-mail.
+ *  · NÃO recupera senha esquecida: não há transporte de e-mail. Aqui só se troca
+ *    a senha sabendo a atual (0093); esquecida, o administrador define uma
+ *    temporária (`members.setPassword`).
  *  · NÃO escolhe organização. Quem escolhe é `GET /v1/me/organizations` com o
  *    token já em mãos, e o vínculo é conferido a cada requisição. Devolver a
  *    organização aqui faria o login parecer autorizar algo, e ele não autoriza:
@@ -24,9 +23,25 @@
  */
 import { createHash } from 'node:crypto';
 import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common';
-import { LoginInput, type AuthConfig } from '@aurora/contracts';
-import { abrirSessaoPorSenha, encerrarSessao, type Database } from '@aurora/db';
-import { UnauthenticatedError, RateLimitedError, SENHA_MINIMA } from '@aurora/domain';
+import { LoginInput, authChangePassword, authFirstAccess, type AuthConfig } from '@aurora/contracts';
+import {
+  abrirSessaoPorSenha,
+  encerrarSessao,
+  identidadePorToken,
+  trocarPropriaSenha,
+  type Database,
+  type SessaoAberta,
+  type RecusaDeLogin,
+} from '@aurora/db';
+import {
+  UnauthenticatedError,
+  RateLimitedError,
+  PasswordChangeRequiredError,
+  TemporaryPasswordExpiredError,
+  ConflictError,
+  ValidationError,
+  SENHA_MINIMA,
+} from '@aurora/domain';
 import type { AuroraEnv } from '@aurora/config';
 import { DATABASE, ENV, LOGGER } from '../common/tokens';
 import { parseWith } from '../common/contract-validation';
@@ -103,6 +118,16 @@ export class AuthController {
       throw e;
     }
 
+    // A senha conferiu: não é tentativa recusada, e a tela precisa saber o próximo passo.
+    if ('motivo' in resultado && resultado.motivo === 'troca_obrigatoria') {
+      this.limiter.perdoarFalha(origem);
+      throw new PasswordChangeRequiredError();
+    }
+    if ('motivo' in resultado && resultado.motivo === 'temporaria_vencida') {
+      this.limiter.perdoarFalha(origem);
+      throw new TemporaryPasswordExpiredError();
+    }
+
     if ('motivo' in resultado) {
       // SÓ A FALHA CONSOME COTA — ver `bloqueado()` em attempt-limiter.ts:
       // contar também o acerto puniria um hospital inteiro atrás de um NAT. A
@@ -144,6 +169,95 @@ export class AuthController {
       expires_at: resultado.expiresAt.toISOString(),
       user: resultado.user,
     };
+  }
+
+  @Post('password')
+  @HttpCode(200)
+  async changePassword(@Req() req: AuroraRequest, @Body() body: unknown) {
+    this.exigirProvedorDeSenha();
+    const authorization = req.header('authorization') ?? '';
+    const bearer = authorization.toLowerCase().startsWith('bearer ') ? authorization.slice(7).trim() : '';
+    const identidade = bearer ? await identidadePorToken(this.db, bearer) : null;
+    if (!identidade) throw new UnauthenticatedError('Credencial inválida');
+
+    const entrada = parseWith(authChangePassword.body!, body);
+    const r = await this.comLimite(req, () =>
+      trocarPropriaSenha(this.db, {
+        email: identidade.email,
+        senhaAtual: entrada.senha_atual,
+        senhaNova: entrada.senha_nova,
+        clientIp: req.ip ?? null,
+        userAgent: req.header('user-agent') ?? null,
+      })
+    );
+    // 422 e não 401: um 401 faria a tela encerrar uma sessão que continua válida.
+    if ('motivo' in r) {
+      throw new ValidationError(
+        'A senha atual não confere. Depois de várias tentativas, a conta fica bloqueada por alguns minutos.',
+        { field: 'senha_atual' }
+      );
+    }
+    this.logger.info('senha trocada pelo titular', { user_id: r.user.id });
+    return this.sessao(r);
+  }
+
+  @Post('password/first-access')
+  @HttpCode(200)
+  async firstAccess(@Req() req: AuroraRequest, @Body() body: unknown) {
+    this.exigirProvedorDeSenha();
+    const entrada = parseWith(authFirstAccess.body!, body);
+    const r = await this.comLimite(req, () =>
+      trocarPropriaSenha(this.db, {
+        email: entrada.email,
+        senhaAtual: entrada.senha_atual,
+        senhaNova: entrada.senha_nova,
+        somenteTemporaria: true,
+        clientIp: req.ip ?? null,
+        userAgent: req.header('user-agent') ?? null,
+      })
+    );
+    if ('motivo' in r && r.motivo === 'temporaria_vencida') throw new TemporaryPasswordExpiredError();
+    if ('motivo' in r) {
+      throw new UnauthenticatedError(
+        'E-mail ou senha não conferem. Depois de várias tentativas, a entrada fica bloqueada por alguns minutos.'
+      );
+    }
+    this.logger.info('senha temporária trocada no primeiro acesso', { user_id: r.user.id });
+    return this.sessao(r);
+  }
+
+  private exigirProvedorDeSenha(): void {
+    if (this.env.AURORA_AUTH_PROVIDER !== 'password') {
+      throw new ConflictError('Este servidor não usa senha.');
+    }
+  }
+
+  private sessao(r: SessaoAberta) {
+    return { token: r.token, expires_at: r.expiresAt.toISOString(), user: r.user };
+  }
+
+  /** O mesmo limitador do login, por origem: só a tentativa recusada consome cota. */
+  private async comLimite(
+    req: AuroraRequest,
+    tentar: () => Promise<SessaoAberta | RecusaDeLogin>
+  ): Promise<SessaoAberta | RecusaDeLogin> {
+    const origem = req.ip ?? 'desconhecida';
+    if (this.limiter.bloqueado(origem)) {
+      throw new RateLimitedError(
+        'Muitas tentativas desta origem. Aguarde um instante e tente de novo.',
+        this.limiter.retryAfterSeconds(origem)
+      );
+    }
+    this.limiter.registrarFalha(origem);
+    let r: SessaoAberta | RecusaDeLogin;
+    try {
+      r = await tentar();
+    } catch (e) {
+      this.limiter.perdoarFalha(origem);
+      throw e;
+    }
+    if (!('motivo' in r)) this.limiter.perdoarFalha(origem);
+    return r;
   }
 
   @Post('logout')

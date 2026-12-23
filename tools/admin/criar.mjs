@@ -2,7 +2,12 @@
 /**
  * Aurora — cria (ou redefine a senha de) uma conta administrativa REAL.
  *
- * Uso:  npm run admin:criar
+ * Uso:  npm run admin:criar                          (conta administrativa NOVA)
+ *       npm run admin:criar -- --redefinir-senha       (SÓ a senha de conta existente)
+ *
+ * `--redefinir-senha` não lê nem escreve vínculo, papel, escopo ou situação: é o
+ * modo seguro para técnico e usuário do portal. A criação RECUSA e-mail que já
+ * existe — antes ela dava `admin` a quem só precisava de senha.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * POR QUE ESTE COMANDO EXISTE, E POR QUE É UM COMANDO E NÃO UMA ROTA
@@ -164,12 +169,83 @@ function sair(mensagem, codigo = 1) {
   process.exit(codigo);
 }
 
+/* -------------------------------------------------------------- a senha */
+
+async function lerSenha(email) {
+  let senha;
+  let senhaFraca = null;
+
+  if (argumentos['senha-stdin']) {
+    senha = senhaDoFluxoDeEntrada();
+    const problemas = dominio.conferirForcaDaSenha(senha, { email });
+    if (problemas.length > 0) {
+      /*
+       * A DISPENSA EXISTE, É EXPLÍCITA, E GRITA.
+       *
+       * Uma conta de demonstração com senha combinada por escrito — "a senha da
+       * demo é esta, e todo mundo sabe" — é um caso legítimo, e é o único. Sem
+       * uma saída declarada, quem precisa dela afrouxa a REGRA, que vale para
+       * todas as contas; e a regra afrouxada não volta.
+       *
+       * A forma é a do resto do projeto: a exceção é nomeada, exige um ato
+       * deliberado de quem a usa, e aparece no que o comando imprime — para que
+       * a próxima pessoa que ler a saída saiba que aquela conta é frágil de
+       * propósito. O `docs/RELATORIO-HANDOFF-E-LOGIN.md` registra o mesmo.
+       */
+      if (!argumentos['aceitar-senha-fraca']) {
+        stdout.write('\nA senha recebida pela entrada padrão não serve:\n');
+        problemas.forEach((p) => stdout.write(`  · ${p.message}\n`));
+        stdout.write(
+          '\nSe esta é uma conta de DEMONSTRAÇÃO com senha combinada, e você aceita\n' +
+            'que ela é fraca, repita o comando com --aceitar-senha-fraca.\n'
+        );
+        sair('Nada foi alterado.');
+      }
+      senhaFraca = problemas.map((p) => p.message);
+      stdout.write('\n⚠ SENHA FRACA ACEITA DELIBERADAMENTE (--aceitar-senha-fraca):\n');
+      problemas.forEach((p) => stdout.write(`  · ${p.message}\n`));
+      stdout.write('  Esta conta NÃO serve para produção.\n');
+    }
+    stdout.write('\nSenha recebida pela entrada padrão.\n');
+  } else {
+    stdout.write(
+      `\nA senha precisa de pelo menos ${dominio.SENHA_MINIMA} caracteres. Comprimento vale mais\n` +
+        'que símbolos: uma frase que só você saberia é melhor que "Senha@123".\n' +
+        'Nada do que você digitar aparece na tela, no log ou no relatório.\n\n'
+    );
+
+    for (let tentativa = 1; ; tentativa++) {
+      senha = await perguntarSegredo('Senha: ');
+      const problemas = dominio.conferirForcaDaSenha(senha, { email });
+      if (problemas.length > 0) {
+        stdout.write('\nEsta senha não serve:\n');
+        problemas.forEach((p) => stdout.write(`  · ${p.message}\n`));
+        stdout.write('\n');
+        if (tentativa >= 3) sair('Três tentativas. Nada foi alterado.');
+        continue;
+      }
+      const confirmacao = await perguntarSegredo('Repita a senha: ');
+      if (confirmacao !== senha) {
+        stdout.write('\nAs duas digitações não são iguais.\n\n');
+        if (tentativa >= 3) sair('Três tentativas. Nada foi alterado.');
+        continue;
+      }
+      break;
+    }
+  }
+
+  return { senha, senhaFraca };
+}
+
 /* ----------------------------------------------------------------- começo */
 
 const pool = new Pool({ connectionString: url, max: 2 });
 /* Sem `SET ROLE`: este comando é administrativo e precisa escrever em
  * `user_credentials`, que o papel da aplicação deliberadamente não alcança. */
 const admin = pgPoolAdapter(pool, null);
+
+/** A conta já foi gravada, e papel ou senha ainda não: a falha precisa dizer isso. */
+let incompleta = false;
 
 try {
   const aplicadas = await admin.query(
@@ -184,6 +260,39 @@ try {
 
   stdout.write('\nAurora — conta administrativa\n');
   stdout.write('─'.repeat(64) + '\n\n');
+
+  /* ------------------------------------------------------ só a senha */
+
+  if (argumentos['redefinir-senha']) {
+    const ignorados = ['nova-org', 'org', 'papel', 'nome'].filter((a) => argumentos[a] !== undefined);
+    if (ignorados.length > 0) {
+      sair(
+        `--redefinir-senha altera só a senha: não aceita ${ignorados.map((a) => `--${a}`).join(', ')}. Nada foi alterado.`
+      );
+    }
+    const alvo = (typeof argumentos.email === 'string' ? argumentos.email : await perguntar('E-mail: '))
+      .trim()
+      .toLowerCase();
+    const [conta] = await admin.query(
+      `SELECT name FROM aurora.users WHERE lower(email) = lower($1) AND deleted_at IS NULL`,
+      [alvo]
+    );
+    if (!conta) sair('Não há conta com este e-mail. Nada foi alterado.');
+    stdout.write(`\nRedefinindo só a senha de: ${conta.name}\n`);
+    const nova = await lerSenha(alvo);
+    await db.redefinirSenhaPorEmail(admin, { email: alvo, senha: nova.senha });
+    sair(
+      'Senha redefinida. Papel, organização, escopo e situação não foram tocados;\n' +
+        'as sessões abertas desta conta foram encerradas.',
+      0
+    );
+  }
+
+  // Antes de qualquer escrita: recusar depois deixaria a conta criada e sem papel.
+  const papelEscolhido = argumentos.papel ?? 'admin';
+  if (!['admin', 'owner'].includes(papelEscolhido)) {
+    sair(`--papel aceita "admin" ou "owner", e veio "${papelEscolhido}". Nada foi alterado.`);
+  }
 
   /* ------------------------------------------------------ a organização */
 
@@ -273,92 +382,18 @@ try {
     [email]
   );
 
-  let nome;
   if (existente[0]) {
-    stdout.write(`\nEsta conta já existe: ${existente[0].name}\n`);
-    /*
-     * `--senha-stdin` IMPLICA a confirmação.
-     *
-     * Quem canaliza uma senha para dentro do comando já decidiu redefini-la —
-     * parar para perguntar ali trava o processo, porque não há ninguém para
-     * responder e o fluxo de entrada guarda a senha, não um "s". O padrão
-     * interativo continua perguntando, que é onde a pergunta serve para algo.
-     */
-    if (argumentos['senha-stdin']) {
-      stdout.write('Redefinindo a senha (confirmação implícita por --senha-stdin).\n');
-    } else {
-      const ok = await perguntar('Redefinir a senha dela e garantir o papel administrativo? [s/N] ');
-      if (ok.toLowerCase() !== 's') sair('Nada foi alterado.', 0);
-    }
-    nome = existente[0].name;
-  } else {
-    nome = typeof argumentos.nome === 'string' ? argumentos.nome.trim() : await perguntar('Nome completo: ');
-    if (nome.length < 2) sair('Nome muito curto. Nada foi alterado.');
-  }
-
-  /* -------------------------------------------------------------- a senha */
-
-  let senha;
-  let senhaFraca = null;
-
-  if (argumentos['senha-stdin']) {
-    senha = senhaDoFluxoDeEntrada();
-    const problemas = dominio.conferirForcaDaSenha(senha, { email });
-    if (problemas.length > 0) {
-      /*
-       * A DISPENSA EXISTE, É EXPLÍCITA, E GRITA.
-       *
-       * Uma conta de demonstração com senha combinada por escrito — "a senha da
-       * demo é esta, e todo mundo sabe" — é um caso legítimo, e é o único. Sem
-       * uma saída declarada, quem precisa dela afrouxa a REGRA, que vale para
-       * todas as contas; e a regra afrouxada não volta.
-       *
-       * A forma é a do resto do projeto: a exceção é nomeada, exige um ato
-       * deliberado de quem a usa, e aparece no que o comando imprime — para que
-       * a próxima pessoa que ler a saída saiba que aquela conta é frágil de
-       * propósito. O `docs/RELATORIO-HANDOFF-E-LOGIN.md` registra o mesmo.
-       */
-      if (!argumentos['aceitar-senha-fraca']) {
-        stdout.write('\nA senha recebida pela entrada padrão não serve:\n');
-        problemas.forEach((p) => stdout.write(`  · ${p.message}\n`));
-        stdout.write(
-          '\nSe esta é uma conta de DEMONSTRAÇÃO com senha combinada, e você aceita\n' +
-            'que ela é fraca, repita o comando com --aceitar-senha-fraca.\n'
-        );
-        sair('Nada foi alterado.');
-      }
-      senhaFraca = problemas.map((p) => p.message);
-      stdout.write('\n⚠ SENHA FRACA ACEITA DELIBERADAMENTE (--aceitar-senha-fraca):\n');
-      problemas.forEach((p) => stdout.write(`  · ${p.message}\n`));
-      stdout.write('  Esta conta NÃO serve para produção.\n');
-    }
-    stdout.write('\nSenha recebida pela entrada padrão.\n');
-  } else {
-    stdout.write(
-      `\nA senha precisa de pelo menos ${dominio.SENHA_MINIMA} caracteres. Comprimento vale mais\n` +
-        'que símbolos: uma frase que só você saberia é melhor que "Senha@123".\n' +
-        'Nada do que você digitar aparece na tela, no log ou no relatório.\n\n'
+    sair(
+      'Já existe uma conta com este e-mail, e a criação não altera conta existente.\n' +
+        'Para trocar só a senha (sem mudar papel): npm run admin:criar -- --redefinir-senha\n' +
+        'Para mudar o papel: Configurações → Usuários, no sistema. Nada foi alterado.'
     );
-
-    for (let tentativa = 1; ; tentativa++) {
-      senha = await perguntarSegredo('Senha: ');
-      const problemas = dominio.conferirForcaDaSenha(senha, { email });
-      if (problemas.length > 0) {
-        stdout.write('\nEsta senha não serve:\n');
-        problemas.forEach((p) => stdout.write(`  · ${p.message}\n`));
-        stdout.write('\n');
-        if (tentativa >= 3) sair('Três tentativas. Nada foi alterado.');
-        continue;
-      }
-      const confirmacao = await perguntarSegredo('Repita a senha: ');
-      if (confirmacao !== senha) {
-        stdout.write('\nAs duas digitações não são iguais.\n\n');
-        if (tentativa >= 3) sair('Três tentativas. Nada foi alterado.');
-        continue;
-      }
-      break;
-    }
   }
+  const nome =
+    typeof argumentos.nome === 'string' ? argumentos.nome.trim() : await perguntar('Nome completo: ');
+  if (nome.length < 2) sair('Nome muito curto. Nada foi alterado.');
+
+  const { senha, senhaFraca } = await lerSenha(email);
 
   /* ------------------------------------------------------------- a escrita */
 
@@ -372,10 +407,10 @@ try {
   await db.syncPermissionCatalog(admin);
   await db.syncCatalogDefinitions(admin);
 
-  const userId = existente[0]?.id ?? newId();
+  const userId = newId();
   const membershipId = newId();
 
-  let membroFinal = membershipId;
+  const membroFinal = membershipId;
 
   await admin.transaction(async (tx) => {
     if (org.nova) {
@@ -385,39 +420,16 @@ try {
         org.name,
       ]);
     }
-    if (!existente[0]) {
-      await tx.query(
-        `INSERT INTO aurora.users (id, email, name, status, auth_provider)
-         VALUES ($1, $2, $3, 'active', 'password')`,
-        [userId, email, nome]
-      );
-    } else {
-      // Quem já existia pode ter vindo do provedor local. Passa a ser 'password'.
-      await tx.query(`UPDATE aurora.users SET auth_provider = 'password', updated_at = now() WHERE id = $1`, [
-        userId,
-      ]);
-    }
-
-    const vinculo = await tx.query(
-      `SELECT id FROM aurora.memberships
-        WHERE user_id = $1 AND organization_id = $2 AND deleted_at IS NULL`,
-      [userId, org.id]
+    await tx.query(
+      `INSERT INTO aurora.users (id, email, name, status, auth_provider)
+       VALUES ($1, $2, $3, 'active', 'password')`,
+      [userId, email, nome]
     );
 
     /*
-     * TITULARIDADE NÃO É PAPEL, e a primeira versão deste comando confundiu as
-     * duas: ela marcava `is_owner = true` e batia no índice
-     * `memberships_single_owner_uq` — só um titular por organização, ativo e não
-     * excluído.
-     *
-     * O índice está certo e a tentativa estava errada. `is_owner` diz QUEM
-     * RESPONDE pela conta; um administrador que entra depois recebe o PAPEL
-     * administrativo, e não a titularidade de quem já a tem. Tomá-la seria
-     * mudar, em silêncio, quem responde pela organização — por causa de um
-     * comando que só queria criar um acesso.
-     *
-     * A titularidade só é concedida quando a organização não tem nenhuma, que é
-     * o caso de uma organização recém-criada.
+     * TITULARIDADE NÃO É PAPEL. `is_owner` diz quem responde pela conta, e há um
+     * só por organização (`memberships_single_owner_uq`): só é concedida quando a
+     * organização não tem nenhum.
      */
     const jaTemTitular = await tx.query(
       `SELECT 1 FROM aurora.memberships
@@ -427,18 +439,11 @@ try {
     );
     const titular = jaTemTitular.length === 0;
 
-    if (vinculo[0]) {
-      membroFinal = vinculo[0].id;
-      await tx.query(`UPDATE aurora.memberships SET status = 'active', updated_at = now() WHERE id = $1`, [
-        membroFinal,
-      ]);
-    } else {
-      await tx.query(
-        `INSERT INTO aurora.memberships (id, organization_id, user_id, status, seat_type, is_owner)
-         VALUES ($1, $2, $3, 'active', 'staff', $4)`,
-        [membershipId, org.id, userId, titular]
-      );
-    }
+    await tx.query(
+      `INSERT INTO aurora.memberships (id, organization_id, user_id, status, seat_type, is_owner)
+       VALUES ($1, $2, $3, 'active', 'staff', $4)`,
+      [membroFinal, org.id, userId, titular]
+    );
 
     /*
      * O ESCOPO É OBRIGATÓRIO, e a ausência dele é uma lacuna conhecida do
@@ -452,6 +457,8 @@ try {
       [membroFinal, org.id]
     );
   });
+
+  incompleta = true;
 
   /*
    * O PAPEL É `admin`, e nenhum papel novo foi inventado.
@@ -468,10 +475,6 @@ try {
    * ele configura, opera e lê tudo, e não passa a responder pela fatura de
    * ninguém. `--papel=owner` existe para a organização que não tem titular.
    */
-  const papelEscolhido = typeof argumentos.papel === 'string' ? argumentos.papel : 'admin';
-  if (!['admin', 'owner'].includes(papelEscolhido)) {
-    sair(`--papel aceita "admin" ou "owner", e veio "${papelEscolhido}". Nada foi alterado.`);
-  }
   const conexaoApp = pgPoolAdapter(pool, 'aurora_app');
   await db.withTenant(
     conexaoApp,
@@ -491,6 +494,7 @@ try {
   );
 
   await db.definirSenha(admin, { userId, senha });
+  incompleta = false;
 
   const permissoes = await db.loadEffectivePermissions(admin, membroFinal);
 
@@ -512,7 +516,7 @@ try {
       `\n` +
       'A senha não foi impressa em lugar nenhum e não pode ser recuperada do\n' +
       'servidor: o banco guarda só o resumo em scrypt. Esqueceu? Rode este\n' +
-      'comando de novo e redefina — as sessões abertas caem junto.\n\n' +
+      'comando com --redefinir-senha — as sessões abertas caem junto.\n\n' +
       'Para a API aceitar esta conta, o processo precisa subir com:\n' +
       '  AURORA_AUTH_PROVIDER=password\n\n'
   );
@@ -520,6 +524,12 @@ try {
   fecharLeitura();
   const msg = e instanceof Error ? e.message : String(e);
   stdout.write(`\n${msg === 'cancelado' ? 'Cancelado. Nada foi alterado.' : `Falhou: ${msg}`}\n\n`);
+  if (incompleta) {
+    stdout.write(
+      'A conta FOI criada, mas pode ter ficado sem papel ou sem senha, e rodar a criação de novo recusa o\n' +
+        'e-mail. Papel: Configurações → Usuários. Senha: npm run admin:criar -- --redefinir-senha\n\n'
+    );
+  }
   process.exitCode = 1;
 } finally {
   await admin.close();

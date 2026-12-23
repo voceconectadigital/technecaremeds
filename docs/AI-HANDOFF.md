@@ -24,10 +24,19 @@
 (+ `operator`, `manager`) · **2208 testes de unidade/HTTP** (32 pulados sem PostgreSQL real) ·
 **121 testes de navegador** (32 arquivos)
 
+> **Gestão de credenciais (22/12/2026, PR #64, merge `aebbff9`; PUBLICADA em API, workers, sistema, portal e campo;
+> produção com 93 migrations).** Relatório: `docs/auditoria/RELATORIO_GESTAO_DE_CREDENCIAIS_2026-12-22.md`.
+> Migration mais recente: `0093_gestao_de_credenciais.sql` (só aditiva). Procedimento e limites:
+> `docs/SENHAS-E-ACESSOS.md`. Corrigido: `admin:criar` dava `admin` a qualquer conta existente (agora a criação recusa e
+> `--redefinir-senha` só grava a senha). Novo: senha temporária pelo administrador, troca obrigatória no primeiro acesso,
+> troca da própria senha nos três apps, situação da senha em Usuários.
+> Falta: homologação com login (roteiro na §6 do relatório). Volta: API `2a10ce6`, sistema `362eebb`, portal e campo
+> `2a10ce6`; a `0093` pode ficar.
+
 > **Fechamento técnico de 04/12/2026** — relatório `docs/auditoria/RELATORIO_FECHAMENTO_TECNICO_FINAL.md`.
 > · **Publicado em produção:** PR #60 (equipes; `work_order_ids` no pacote do campo; escopo de cliente E setor também
 >   para o responsável) e PR #61 (portal com senha conforme `/auth/config`; rascunho de OS revogada vai para a
->   Atenção do campo). Sem migration nova: produção segue com 92, última `0092`.
+>   Atenção do campo). Sem migration nova: produção seguia com 92 nessa data, última `0092`.
 > · **Portal:** produção é `provider: password`. A entrada antiga só sabia o modo local e não funcionava lá.
 > · **Offline — limites conhecidos:** o pacote não pagina (500 OS, 2.000 ativos); paginar exige mudar o protocolo
 >   (cursor por página, `synced_at` gravado só depois da última) — item separado. O aparelho só apaga OS com
@@ -69,7 +78,7 @@
 >   (sem tela); laudo OBC isento. Apuração só leitura `GET /contracts/:id/technical-hours?from&to` (preventiva,
 >   corretiva, outras; OS antigas sem horário à parte; NENHUM valor). Testes que concluem OS mandam as horas.
 > · **Planos (vídeo):** assistente com UM procedimento POR EQUIPAMENTO (`items[]` no `POST /maintenance-plans`;
->   `asset_ids` + checklist único segue aceito pela API), "+" para adicionais, "Aplicar a todos de <categoria>";
+>   `asset_ids` + checklist único segue aceito pela API), "+" para adicionais, atalho só para a mesma categoria E modelo e sem escolha feita (22/12);
 >   setor com a unidade; educação continuada (`kind: education` → natureza `training`, sem procedimento, data por
 >   equipamento = vencimento do 1º ciclo); 1º vencimento no passado → 422; plano ativo abre na criação o ciclo já na
 >   antecedência. Página do plano: "Para onde vai", Editar plano, editar/retirar equipamento, Incluir equipamentos,
@@ -646,7 +655,10 @@ sequenceDiagram
 ```
 
 **Rotas** (as três públicas, na lista de isenção do `context.middleware`):
-`GET /v1/auth/config` · `POST /v1/auth/login` · `POST /v1/auth/logout`
+`GET /v1/auth/config` · `POST /v1/auth/login` · `POST /v1/auth/logout` ·
+`POST /v1/auth/password` (exige token e senha atual) · `POST /v1/auth/password/first-access` (só senha temporária)
+
+Pelo administrador: `POST /v1/organizations/current/members/:id/password` (pede a senha de quem redefine).
 
 **Decisões que você não deve desfazer sem pensar:**
 
@@ -662,8 +674,13 @@ sequenceDiagram
   viraria negação de serviço contra a pessoa certa.
 - **O limitador por origem conta só FALHAS.** Contar acertos puniria um hospital
   inteiro atrás de um NAT.
-- **`aurora.definir_senha` NÃO é concedida a `aurora_app`.** Só o comando
-  administrativo define senha.
+- **`aurora.definir_senha` NÃO é concedida a `aurora_app`** (grava senha definitiva de qualquer um; só o comando).
+  A API usa funções estreitas da `0093`: `trocar_propria_senha` (compara o resumo anterior) e
+  `definir_senha_temporaria` (organização e autor saem do contexto; recusa própria conta, titular, inativo e vínculo em
+  outra organização). Permissões e escopo do alvo: `definirSenhaTemporaria` (`memberships.ts`).
+- **Senha temporária nunca abre sessão** (403 `password_change_required`) e vence em 24 h (403
+  `temporary_password_expired`). `user_credentials.temporary_expires_at` vazio = definitiva. `abrir_sessao` também recusa
+  no banco, para a API anterior não a aceitar num rollback.
 
 ### Sessão no cliente
 
@@ -683,9 +700,11 @@ Argumentos: `--org=<slug> --email=… --nome=… --papel=admin|owner`,
 `--senha-stdin` (para automação), `--aceitar-senha-fraca` (dispensa explícita,
 que grita na saída).
 
-**MFA e recuperação por e-mail não existem.** Recuperação depende de transporte
-de e-mail, que o sistema não tem. Esquecer a senha hoje = rodar `admin:criar` de
-novo.
+A criação **recusa** e-mail já existente. Para trocar só a senha:
+`npm run admin:criar -- --redefinir-senha` (não toca em papel, organização, escopo nem situação).
+
+**MFA e recuperação por e-mail não existem.** Esquecida a senha, o administrador define uma temporária na tela
+(`docs/SENHAS-E-ACESSOS.md`).
 
 ---
 
@@ -2087,8 +2106,8 @@ Não conclua que existe porque os documentos do cliente descrevem.
 | **Telas web das capacidades novas** | Instrumento, sessão de medição, oportunidade, importação, modo da organização e linha do tempo do ativo existem na API, sem tela web | aberto | priorização | §16, §29 |
 | **Sem transporte de notificação** | Fila de saída nunca entrega; entrega fica `pending` | deliberado | decisão de canal | Um "enviado" falso some sem rastro — por isso não foi simulado |
 | **MFA inexistente** | `mfa_enabled` sempre `false` | 🔒 BLOQUEADO — CLIENTE/INFRA | escolha do provedor de identidade | §7 — não inventar TOTP próprio sem a decisão |
-| **Recuperação de senha por e-mail** | Esquecer a senha exige `admin:criar` | aberto | transporte de e-mail | documentado na tela de login |
-| **E2E do login por senha** | A suíte de navegador roda com provedor `local`; o login por senha tem 17 provas de HTTP e foi verificado à mão no navegador, mas **não tem prova automatizada de ponta a ponta** | aberto | um 4º par api+web no `playwright.config` | próxima rodada |
+| **Recuperação de senha por e-mail** | Esquecida a senha, depende do administrador (tela Usuários) | aberto | transporte de e-mail | `docs/SENHAS-E-ACESSOS.md` |
+| **E2E do login por senha** | Coberto no navegador desde a `0093`: `e2e/specs/senha.spec.ts`, `portal-senha.spec.ts` e `campo-senha.spec.ts` (liberação pelo administrador, primeiro acesso no sistema, portal e campo) | resolvido (PR #64) | — | — |
 | **Supabase remoto** | Projeto "Aurora CMMS" contaminado; nenhuma operação remota possível | 🔒 | recuperar/recriar + registrar destino | §11 |
 | **Versão da API em produção invisível** | A API de produção não expõe o commit em execução; publicar front exige confirmar a API com o responsável | aberto | endpoint de versão (ex.: `/v1/health/version`) | §27 |
 | **Automações e notificações não ligadas** | `runAutomations` só roda em teste; `EventSink` é log; regra `schedule` sem motor; nenhum transporte | aberto | decisão de ligar + canal | §18 |

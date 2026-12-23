@@ -155,6 +155,8 @@ describe('NovoPlanoDialog — um procedimento por equipamento', () => {
                   status: 'active',
                   asset_category_id: 'c1',
                   category_name: 'Ventilador',
+                  asset_model_id: 'm1',
+                  model_name: 'VM-700',
                 },
                 {
                   id: VENT2,
@@ -162,6 +164,8 @@ describe('NovoPlanoDialog — um procedimento por equipamento', () => {
                   status: 'active',
                   asset_category_id: 'c1',
                   category_name: 'Ventilador',
+                  asset_model_id: 'm1',
+                  model_name: 'VM-700',
                 },
                 {
                   id: MON,
@@ -235,7 +239,9 @@ describe('NovoPlanoDialog — um procedimento por equipamento', () => {
     await u.click(within(d).getByRole('button', { name: 'Continuar' }));
     expect(screen.getByRole('alert').textContent).toMatch(/faltam 3/);
     await u.selectOptions(screen.getByLabelText('Procedimento de Ventilador 01'), 'prev_vent');
-    await u.click(screen.getByRole('button', { name: 'Aplicar a todos de Ventilador' }));
+    await u.click(
+      screen.getByRole('button', { name: 'Aplicar aos demais Ventilador VM-700 sem procedimento (1)' })
+    );
     expect((screen.getByLabelText('Procedimento de Ventilador 02') as HTMLSelectElement).value).toBe(
       'prev_vent'
     );

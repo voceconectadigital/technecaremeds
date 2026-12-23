@@ -63,6 +63,8 @@ export interface OperationDefinition {
 export const PROBLEM_CODES = [
   'unauthenticated',
   'forbidden',
+  'password_change_required',
+  'temporary_password_expired',
   'not_found',
   'conflict',
   'validation_failed',
