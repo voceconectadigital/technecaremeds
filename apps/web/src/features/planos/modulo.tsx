@@ -63,7 +63,6 @@ import {
 import { ApiError, Can, useApiMutation, useApiQuery, usePermissions, useUrlState } from '@aurora/app-kit';
 import { AppShell } from '../../shell/app-shell';
 import { ErrorScreen } from '../../shell/error-boundary';
-import { formatarDataRelativa } from '../../routes/hoje';
 import { AlternadorDeTrabalho } from './alternador';
 import { NovoPlanoDialog } from './novo-plano';
 import { ProcedimentosAba } from './procedimentos';
@@ -75,7 +74,13 @@ import {
   RelatorioDeConformidade,
   setoresDaUrl,
 } from './conformidade';
-import { ROTULO_ESTADO_ITEM, TOM_ESTADO_ITEM, dataCurta, rotuloDoMes, rotuloTipo } from '../painel/rotulos';
+import {
+  ROTULO_ESTADO_ITEM,
+  TOM_ESTADO_ITEM,
+  dataDoVencimento,
+  rotuloDoMes,
+  rotuloTipo,
+} from '../painel/rotulos';
 
 type Aba = 'visao' | 'cronograma' | 'procedimentos';
 
@@ -513,7 +518,7 @@ function VisaoGeral({ cliente, setores, tipo }: { cliente: string; setores: stri
                     <span className="mt-0.5 block truncate text-xs text-muted">
                       {p.customer_name}
                       {p.next_cycle_ends_at
-                        ? ` · ciclo vence ${formatarDataRelativa(p.next_cycle_ends_at)}`
+                        ? ` · ciclo vence ${dataDoVencimento(p.next_cycle_ends_at)}`
                         : ' · ciclo ainda não aberto'}
                     </span>
                   </span>
@@ -821,7 +826,7 @@ function LinhaCronograma({ i, primeira }: { i: ScheduleEntry; primeira: boolean 
   return (
     <li
       className={cn('flex items-center', !primeira && 'border-t border-border-subtle')}
-      title={`Vence ${dataCurta(i.due_at)}`}
+      title={`Vence ${dataDoVencimento(i.due_at)}`}
     >
       <div className="min-w-0 flex-1">
         {i.work_order_id ? (

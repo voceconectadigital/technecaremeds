@@ -121,6 +121,22 @@ export function dataCurta(iso: string): string {
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 }
 
+/**
+ * O vencimento de um item ou ciclo de plano: "19/03/2027".
+ *
+ * É um DIA, gravado à meia-noite UTC — lido no fuso de Brasília, viraria a
+ * véspera. E é uma data, não uma idade: `formatarDataRelativa` só conhece o
+ * passado e escrevia "vence agora" para qualquer vencimento futuro.
+ */
+export function dataDoVencimento(iso: string): string {
+  return new Date(iso).toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* período                                                                     */
 /* -------------------------------------------------------------------------- */
