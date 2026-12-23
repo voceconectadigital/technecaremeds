@@ -20,6 +20,16 @@ Trocar a própria senha: sistema, **Meu perfil**; portal, **Minha conta**; campo
 
 Redefinir ou trocar encerra as sessões anteriores. Nada disso muda papel, permissões, cliente, setor ou situação.
 
+## Criar um segundo administrador
+
+"Adicionar usuário" só oferece Operador, Solicitante e Gestor. O papel de administrador é dado depois:
+
+1. Configurações → Usuários → **Adicionar usuário**, com o e-mail da própria pessoa.
+2. Menu **⋯** → **Ver acesso e permissões** → **Papéis**: marque **Administrador** e use **Salvar papéis**.
+3. Menu **⋯** → **Definir senha**, como acima.
+
+O segundo administrador mantém a operação andando se o titular ficar sem acesso, mas **não redefine a senha do titular**.
+
 ## O que o sistema recusa
 
 | Caso | Por quê | Saída |
@@ -43,7 +53,7 @@ ainda não foi ensaiado: ensaie antes de precisar.
 ## Limites conhecidos
 
 - **Não há recuperação por e-mail** (abaixo). Se o único administrador esquecer a senha, só o comando resolve: crie um
-  segundo administrador.
+  segundo administrador (acima). A senha do titular, esquecida, só volta pelo comando.
 - O e-mail não é verificado. Quem cria uma conta escolhe o endereço e a senha temporária; confira o endereço.
 - **A senha acompanha a conta.** Se a organização A cria uma conta com o e-mail de alguém e define a senha, e depois
   a organização B adiciona o mesmo e-mail, quem conhece a senha também entra em B. A redefinição pela tela passa a ser

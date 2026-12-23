@@ -24,6 +24,12 @@
 (+ `operator`, `manager`) · **2208 testes de unidade/HTTP** (32 pulados sem PostgreSQL real) ·
 **121 testes de navegador** (32 arquivos)
 
+> **Entrega para homologação (23/12/2026, só documentação).** Estado conferido em produção: API `a9c8d6b912da`, 94 migrations,
+> sistema `b3befbb`. Quadro por categoria (publicado, testado, homologado com login, configuração, operação, futuro):
+> `docs/auditoria/RELATORIO_HOMOLOGACAO_FINAL_2026-12-22.md` §9. Roteiro do cliente:
+> `docs/auditoria/ROTEIRO_HOMOLOGACAO_ANDERSON.md`. Logins e matriz de acesso são privados (`.aurora/`, fora do Git).
+> Nenhum login de portal ou campo foi feito em produção até aqui.
+
 > **Homologação final (22/12/2026, PR #67, merge `b3befbb`; PUBLICADA em API, workers e sistema; produção com 94
 > migrations).** Relatório: `docs/auditoria/RELATORIO_HOMOLOGACAO_FINAL_2026-12-22.md`.
 > Migration mais recente: `0094_item_do_plano_segue_os_reaberta.sql` (reabrir a OS tira a marca de "feito" do item do
