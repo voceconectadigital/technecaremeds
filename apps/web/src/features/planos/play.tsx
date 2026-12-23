@@ -22,7 +22,7 @@ import {
   type PlanRow,
 } from '@aurora/contracts';
 import { ApiError, useApiMutation, useApiQuery, usePermissions } from '@aurora/app-kit';
-import { ROTULO_ESTADO_ITEM, TOM_ESTADO_ITEM, dataCurta } from '../painel/rotulos';
+import { ROTULO_ESTADO_ITEM, TOM_ESTADO_ITEM, dataDoVencimento } from '../painel/rotulos';
 
 /** O botão grande. Só aparece para quem pode disparar a execução. */
 export function BotaoPlay({ clienteInicial }: { clienteInicial?: string }) {
@@ -221,7 +221,7 @@ export function AssistenteDoPlay({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-text">{i.asset_name}</span>
                     <span className="block truncate text-xs text-muted">
-                      {[i.sector_name, i.task_name, `vence ${dataCurta(i.due_at)}`]
+                      {[i.sector_name, i.task_name, `vence ${dataDoVencimento(i.due_at)}`]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>

@@ -17,6 +17,7 @@ import { pgPoolAdapter, protegerPool, OPCOES_DE_POOL } from '@aurora/db';
 import { OutboxPublisher, type EventSink } from './outbox-publisher';
 import { JobRuntime } from './jobs/runtime';
 import { destinoDasAutomacoes, destinosEmSerie } from './automacoes';
+import { erroLegivel } from './erro-legivel';
 
 /**
  * Destino padrão: registrar e seguir.
@@ -53,7 +54,7 @@ export async function main(): Promise<void> {
     schema: 'aurora_jobs',
   });
   boss.on('error', (e: unknown) => {
-    process.stderr.write(JSON.stringify({ nivel: 'error', origem: 'pg-boss', erro: String(e) }) + '\n');
+    process.stderr.write(JSON.stringify({ nivel: 'error', origem: 'pg-boss', ...erroLegivel(e) }) + '\n');
   });
 
   // Registro + automações por evento (AUT-07): cada evento do outbox chega às regras que o
