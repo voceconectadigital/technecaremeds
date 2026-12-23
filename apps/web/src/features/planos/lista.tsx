@@ -47,6 +47,7 @@ import { ApiError, Can, useApiMutation, useApiQuery } from '@aurora/app-kit';
 import { AppShell } from '../../shell/app-shell';
 import { ErrorScreen } from '../../shell/error-boundary';
 import { formatarDataRelativa } from '../../routes/hoje';
+import { dataDoVencimento } from '../painel/rotulos';
 import { AlternadorDeTrabalho } from './alternador';
 import {
   DetalheDaTarefa,
@@ -102,7 +103,7 @@ export function PlanosPage() {
                       <span className="mt-0.5 block truncate text-xs text-muted">
                         {p.customer_name}
                         {p.next_cycle_ends_at
-                          ? ` · próximo ciclo vence ${formatarDataRelativa(p.next_cycle_ends_at)}`
+                          ? ` · próximo ciclo vence ${dataDoVencimento(p.next_cycle_ends_at)}`
                           : ' · nenhum ciclo aberto'}
                       </span>
                     </span>
@@ -353,7 +354,7 @@ function Tarefa({ tarefa, kind, unica }: { tarefa: PlanTask; kind: string; unica
                 <CalendarClock aria-hidden="true" className="size-3.5" />
                 <span data-numeric>
                   ciclo {tarefa.open_cycle_seq} · vence{' '}
-                  {tarefa.open_cycle_ends_at ? formatarDataRelativa(tarefa.open_cycle_ends_at) : '—'}
+                  {tarefa.open_cycle_ends_at ? dataDoVencimento(tarefa.open_cycle_ends_at) : '—'}
                 </span>
               </span>
             ) : (
@@ -447,7 +448,7 @@ function Cumprimento({ cycleId }: { cycleId: string }) {
             <IconeEstado estado={i.state} />
             <span className="min-w-0 flex-1 truncate text-text">{i.asset_name}</span>
             <span className="shrink-0 text-xs text-muted" data-numeric>
-              {formatarDataRelativa(i.due_at)}
+              {dataDoVencimento(i.due_at)}
             </span>
           </li>
         ))}

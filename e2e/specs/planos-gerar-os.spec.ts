@@ -69,6 +69,11 @@ test('o botão gera a OS de cada equipamento com o procedimento dele', async ({ 
   const geradas: string[] = [];
   try {
     await page.goto(`/planos/${plano.id}`);
+    // O vencimento é futuro e aparece como DATA: a ficha dizia "vence agora" para qualquer dia à frente.
+    const { tasks } = await get(`/maintenance-plans/${plano.id}`);
+    const [ano, mes, dia] = new Date(tasks[0].open_cycle_ends_at).toISOString().slice(0, 10).split('-');
+    await expect(page.getByText(`vence ${dia}/${mes}/${ano}`).first()).toBeVisible();
+    await expect(page.getByText('vence agora')).toHaveCount(0);
     for (const [nome, esperados] of [
       ['Ventilador Alfa-1', [titulos.extra, titulos.vent]],
       ['Monitor Alfa-2', [titulos.mon]],
