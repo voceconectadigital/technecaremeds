@@ -1,5 +1,17 @@
 # Validação das solicitações do Anderson de 26/11/2026
 
+> **Atualização de 23/12/2026, 11:08 UTC (produção conferida de novo, só leitura).** O veredito continua **PARCIALMENTE**, e o
+> que falta é só configuração e operação: não há defeito técnico conhecido em aberto nas solicitações de 26/11.
+>
+> - **Resolvido depois desta verificação:** o assistente corrigido (PR #63) foi aberto em produção com login; preventiva
+>   reaberta e vencimento exibido como "vence agora" foram corrigidos (PR #67); o administrador passou a liberar senhas pela
+>   tela (PR #64).
+> - **Produção agora:** API `a9c8d6b912da`, sistema `b3befbb`, 94 migrations.
+> - **Sem mudança desde 26/11:** 3 procedimentos, 6 planos ativos, P4, P7 e P9 desligados, 25 OS abertas.
+> - **Prazos:** a tolerância de OS-11 e OS-12 termina em 26/12 e a da OS-09 em 27/12/2026.
+>
+> Quadro consolidado: `RELATORIO_HOMOLOGACAO_FINAL_2026-12-22.md`, §9. As seções abaixo são o retrato de 22/12, preservado.
+
 **As solicitações de 26/11 estão totalmente atendidas? PARCIALMENTE.**
 
 - O sistema publicado permite o que ele pediu: periodicidade livre por plano, procedimento por equipamento e planos
@@ -36,7 +48,7 @@ ficam fora do repositório.
 | 3 | Vários procedimentos na mesma OS | IMPLEMENTADO_E_VALIDADO | Um principal e adicionais por equipamento; todos vão para a OS |
 | 4 | Planos diferentes por tipo de manutenção no mesmo equipamento | IMPLEMENTADO_E_VALIDADO | Preventiva, calibração, segurança elétrica, qualificação e educação continuada. O mesmo equipamento já aparece em mais de um plano |
 | 5 | Checklists separados para ventilador de UTI e de transporte | PENDENTE_CONFIGURACAO | O sistema aceita um procedimento para cada, com versões próprias. Nenhuma das duas preventivas foi cadastrada |
-| 6 | O atalho por categoria respeita a diferença entre UTI e transporte | IMPLEMENTADO_E_VALIDADO | Era defeito, reproduzido em teste. Corrigido, coberto por testes e publicado em 22/12; falta só ver a tela com login em produção (§8) |
+| 6 | O atalho por categoria respeita a diferença entre UTI e transporte | IMPLEMENTADO_E_VALIDADO | Era defeito, reproduzido em teste. Corrigido, coberto por testes, publicado em 22/12 e conferido em produção com login, sem salvar (§8) |
 | 7 | Impedir checklist de outra natureza (ex.: calibração como principal de uma preventiva) | IMPLEMENTADO_E_VALIDADO | A tela só lista os do tipo do plano e o servidor recusa os outros |
 | 8 | Impedir checklist de outra tipologia (ex.: incubadora em ultrassom) | FORA_DO_ESCOPO | O procedimento não guarda a que tipo de equipamento se destina, então o sistema não avisa nem bloqueia. A escolha é de quem cria o plano. Bloqueio automático seria função nova |
 | 9 | Procedimentos cadastrados pelo Anderson | PENDENTE_CONFIGURACAO | 0 novos desde 26/11 (§3) |
@@ -120,7 +132,7 @@ Nenhuma foi dispensada, cancelada, corrigida ou substituída.
   Não escolher; cadastrar antes a calibração de monitor.
 
 **Manutenção sem cobertura:** o ultrassom do P4 está sem OS válida para dezembro. Se a preventiva do mês for necessária,
-abrir a OS manualmente.
+abrir a OS à mão: Solicitações → Abrir solicitação → Aceitar e gerar OS (não há botão "Nova OS").
 
 ## 7. Pendências do Anderson
 
@@ -166,7 +178,8 @@ de 25/11 a 22/12/2026. A correção entrou pela PR 63 (merge `362eebb`) e está 
 - **Publicação:** só o sistema web, sem migration. API, banco, portal e campo não mudaram.
   - Conferido no ar: o arquivo do assistente é idêntico ao gerado a partir da `main`, o texto antigo do botão não aparece
     mais, a API responde e a tela de entrada abre sem erros.
-  - Não conferido: o assistente aberto com login em produção. O comportamento está coberto pelos testes acima.
+  - Conferido depois, com login em produção e sem salvar: seletor por equipamento, atalho só para categoria e modelo iguais
+    e bloqueio quando falta procedimento.
   - Quem já estava com o sistema aberto precisa recarregar a página.
   - Para voltar atrás: gerar e publicar o sistema web a partir de `2a10ce6`. A reprodução idêntica foi conferida antes do
     deploy.

@@ -3,6 +3,9 @@
 **Situação: pronto para a homologação operacional.** Três defeitos encontrados, corrigidos e publicados. Nenhuma perda de
 dados. O que falta depende de configuração do Anderson, de login de outras pessoas ou de autorização.
 
+> **Quadro consolidado e atualizado em 23/12/2026: §9.** Roteiro para o Anderson:
+> [`ROTEIRO_HOMOLOGACAO_ANDERSON.md`](ROTEIRO_HOMOLOGACAO_ANDERSON.md).
+
 Repositório público: clientes, planos e OS usam os códigos de `REGULARIZACAO_PLANOS_2026-11-26.md` (P1–P9, OS-01 a OS-13).
 Horários em UTC; a publicação foi às 02:29 de 23/12 (23:29 de 22/12 em Brasília).
 
@@ -143,8 +146,85 @@ A publicação deixou a API fora por alguns segundos, como nas anteriores.
 **Anderson, pela interface:**
 1. Dar andamento à OS-11 e à OS-12 até 26/12.
 2. Cadastrar os 7 procedimentos e escolher o de cada equipamento.
-3. Liberar as 4 contas sem senha, inclusive a do portal, e criar um segundo administrador.
+3. Liberar as 4 contas sem senha, inclusive a do portal, e criar um segundo administrador (passo a passo em
+   `docs/SENHAS-E-ACESSOS.md`).
 4. Usar uma vez, de verdade: concluir uma OS com horas, sincronizar o campo, entrar no portal.
 
 **Autorização específica:** dispensar os itens das OS-01 a OS-07 e OS-09 (só pela API), cancelar e refazer a OS-08, criar os
 planos novos e religar. Só faz sentido depois do item 2.
+
+## 9. Situação consolidada em 23/12/2026
+
+Conferida às 11:08 UTC, em transação somente leitura e por requisições públicas. Nada foi alterado em produção.
+
+**Linha do tempo das PRs**
+
+| PR | Merge | O que mudou | Publicação |
+|---|---|---|---|
+| #63 | `362eebb` | Atalho do assistente de planos não troca escolhas já feitas | Sistema, 22/12 |
+| #65 | `ea84007` | Registro da publicação da #63 | Só documentação |
+| #64 | `aebbff9` | Gestão de credenciais; migration `0093` | API, workers, sistema, portal e campo, 22/12 |
+| #66 | `d5376e6` | Registro da publicação da #64 | Só documentação |
+| #67 | `b3befbb` | Preventiva reaberta, vencimento e log da fila; migration `0094` | API, workers e sistema, 23/12 02:29 UTC |
+| #68 | `06fd0f7` | Este relatório | Só documentação |
+| #62 | `9a9df51` | Fechamento técnico de 04/12 | Só documentação |
+
+**Produção**
+
+| Item | Valor |
+|---|---|
+| API | impressão `a9c8d6b912da`; `ready` 200; entrada por senha, mínimo de 12 caracteres |
+| Sistema, portal e campo | `index-X6r9iVs4.js`, `index-KlScRWJs.js`, `index-CBIiOXm9.js`; os três respondem 200 e são aceitos pela API |
+| Banco | 94 migrations, última `0094` |
+| OS | 32, 25 abertas; última alteração em 13/11/2026 |
+| Planos | 6 ativos, 3 desligados (P4, P7 e P9) |
+| Procedimentos | 3, nenhum novo |
+| Equipes | 0 |
+| Contas | 6 ativas: 2 com senha, 4 sem; nenhuma temporária em aberto, nenhuma bloqueada |
+
+### 9.1 Concluído e publicado
+
+- Assistente de planos com procedimento por equipamento, periodicidade livre e atalho corrigido.
+- Senha temporária definida pelo administrador, troca obrigatória e troca da própria senha nos três aplicativos.
+- Preventiva reaberta deixa de contar como feita; vencimento mostrado com a data certa; erro da fila legível.
+- Bloqueio por contrato parado, renovação, horas técnicas, equipes e escopo por cliente e setor (rodadas anteriores).
+
+### 9.2 Testado automaticamente
+
+CI do commit final da #67: **3.120 testes** em PostgreSQL 16 e **243 E2E** aprovados, 1 pulado. Cobre o que está em 9.1 e os
+módulos da §6. As PRs só de documentação não repetem essas suítes.
+
+### 9.3 Homologado com login em produção
+
+Só com a conta de administrador, e **só navegando, sem gravar**:
+
+- entrada do administrador depois da publicação das credenciais;
+- telas da §6 e fichas de OS, contrato, cliente, equipamento, solicitação e plano;
+- lista de usuários com a situação da senha, e o menu de senha ausente para o titular;
+- assistente de planos (fechado sem salvar) e a data de vencimento corrigida.
+
+**Ainda não homologado com login:** senha temporária e primeiro acesso, portal, campo, conclusão de OS com horas, equipes,
+geração de relatório e qualquer gravação. É o que o roteiro cobre.
+
+### 9.4 Configuração que depende do Anderson
+
+- Cadastrar os 7 procedimentos da §5 e escolher o de cada equipamento.
+- Liberar as 4 contas sem senha e criar um segundo administrador.
+- Criar as equipes, se for usá-las.
+
+### 9.5 Pendências operacionais de OS e planos
+
+| Pendência | Quem | Prazo |
+|---|---|---|
+| OS-11 e OS-12: preventivas de ventiladores de UTI vencidas em 19/12 | Anderson | 26/12/2026 |
+| OS-09: ultrassom com procedimento errado; não executar com esse checklist | Anderson | 27/12/2026 |
+| OS-01 a OS-07 e OS-09: dispensar os itens (só pela API); OS-08: cancelar e refazer | Equipe técnica, com autorização | Depois dos procedimentos |
+| Planos novos no lugar de P1, P2 e P4; ajuste de P3, P5, P6 e P8 | Anderson | Antes de 29/03/2027, primeira geração automática |
+| P4 e P7 | Manter desligados | Até a regularização |
+
+A OS feita à mão nasce em Solicitações → Abrir solicitação → Aceitar e gerar OS. Não há botão "Nova OS".
+
+### 9.6 Futuro e fora do escopo
+
+Recuperação de senha por e-mail, MFA, faturamento e cobrança, V2, tipologia no procedimento com bloqueio automático, botão
+"Dispensar" na ficha do plano, paginação do pacote do campo e restauração completa em outra máquina.
