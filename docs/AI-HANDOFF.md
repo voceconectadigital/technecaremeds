@@ -24,6 +24,15 @@
 (+ `operator`, `manager`) · **2208 testes de unidade/HTTP** (32 pulados sem PostgreSQL real) ·
 **121 testes de navegador** (32 arquivos)
 
+> **Homologação final (22/12/2026, PR #67, merge `b3befbb`; PUBLICADA em API, workers e sistema; produção com 94
+> migrations).** Relatório: `docs/auditoria/RELATORIO_HOMOLOGACAO_FINAL_2026-12-22.md`.
+> Migration mais recente: `0094_item_do_plano_segue_os_reaberta.sql` (reabrir a OS tira a marca de "feito" do item do
+> plano). Vencimento de plano na tela: usar `dataDoVencimento` (dia em UTC), nunca `formatarDataRelativa`, que só conhece o
+> passado. Erro do pg-boss no log: `erroLegivel`.
+> Contagem de linhas do backup oscila com a fila (`aurora_jobs`, retenção de 7 dias, contada em dobro): não é perda.
+> Impressão da API: `a9c8d6b912da`. Volta: API e sistema `aebbff9`; portal e campo não mudaram; a `0094` pode ficar.
+> Falta: procedimentos do cliente (P1–P9), P4 e P7 seguem desligados, uso real de portal e campo com login.
+
 > **Gestão de credenciais (22/12/2026, PR #64, merge `aebbff9`; PUBLICADA em API, workers, sistema, portal e campo;
 > produção com 93 migrations).** Relatório: `docs/auditoria/RELATORIO_GESTAO_DE_CREDENCIAIS_2026-12-22.md`.
 > Migration mais recente: `0093_gestao_de_credenciais.sql` (só aditiva). Procedimento e limites:
