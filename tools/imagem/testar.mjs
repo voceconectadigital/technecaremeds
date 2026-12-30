@@ -148,7 +148,7 @@ async function testar() {
   const entrada = await fetch(`${web}/v1/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'ninguem@exemplo.test', password: 'senha-sintetica-0000' }),
+    body: JSON.stringify({ email: 'ninguem@exemplo.test', senha: 'senha-sintetica-0000' }),
   });
   conferir('credencial inexistente recusada', entrada.status === 401, `HTTP ${entrada.status}`);
   const semSessao = await fetch(`${web}/v1/members`);
