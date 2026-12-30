@@ -18,7 +18,24 @@ export interface RolePrivileges {
   role: string;
   bypassRls: boolean;
   superuser: boolean;
+  /** Papéis privilegiados do Aurora que este login alcança. Vazio é o certo para a API. */
+  inherited: string[];
 }
+
+/**
+ * O que o login da API não pode herdar (IT-SEC-09). `aurora_owner` (e quem o assume)
+ * desliga política e gatilho; `aurora_auth` e `aurora_identity` leem credencial e
+ * identidade de todos; `aurora_scheduler` e `aurora_publisher` varrem todas as
+ * organizações e são só dos workers. Nenhum deles aparece como SUPERUSER ou BYPASSRLS.
+ */
+const PAPEIS_FORA_DA_API = [
+  'aurora_owner',
+  'aurora_migrator',
+  'aurora_auth',
+  'aurora_identity',
+  'aurora_scheduler',
+  'aurora_publisher',
+];
 
 export async function inspectCurrentRole(db: Database): Promise<RolePrivileges> {
   const rows = await db.query<{ rolname: string; rolbypassrls: boolean; rolsuper: boolean }>(
@@ -26,7 +43,21 @@ export async function inspectCurrentRole(db: Database): Promise<RolePrivileges> 
   );
   const r = rows[0];
   if (!r) throw new UnsafeDatabaseRoleError('não foi possível identificar o papel atual do banco');
-  return { role: r.rolname, bypassRls: r.rolbypassrls, superuser: r.rolsuper };
+  // Superusuário é "membro" de tudo: a lista não diria nada, e ele já é recusado por si.
+  const herdados = r.rolsuper
+    ? []
+    : await db.query<{ rolname: string }>(
+        `SELECT rolname FROM pg_roles
+          WHERE rolname = ANY($1::text[]) AND pg_has_role(current_user, oid, 'MEMBER')
+          ORDER BY rolname`,
+        [PAPEIS_FORA_DA_API]
+      );
+  return {
+    role: r.rolname,
+    bypassRls: r.rolbypassrls,
+    superuser: r.rolsuper,
+    inherited: herdados.map((h) => h.rolname),
+  };
 }
 
 /**
@@ -41,6 +72,12 @@ export async function assertAppRoleIsSafe(db: Database, allowUnsafe = false): Pr
         `${priv.superuser ? 'SUPERUSER' : ''}${priv.superuser && priv.bypassRls ? ' e ' : ''}` +
         `${priv.bypassRls ? 'BYPASSRLS' : ''}. Isso desativa o isolamento entre organizações. ` +
         `Use um papel que herde de aurora_app. Ver SPEC §37.`
+    );
+  }
+  if (priv.inherited.length > 0 && !allowUnsafe) {
+    throw new UnsafeDatabaseRoleError(
+      `Recusando subir: o papel de banco "${priv.role}" herda ${priv.inherited.join(', ')}. ` +
+        `O login da API herda só aurora_app. Ver deploy/hostpanel/README.md.`
     );
   }
   return priv;

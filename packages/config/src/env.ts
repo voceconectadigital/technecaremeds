@@ -101,6 +101,15 @@ export const envSchema = z
     AURORA_ALLOW_UNSAFE_DEV: booleanish.default(false),
 
     /**
+     * Uma conta criada em outra organização pode ganhar vínculo nesta?
+     *
+     * DESLIGADO por padrão (IT-SEC-01): a conta é única por e-mail, o e-mail não
+     * é verificado, e quem escolheu a senha na primeira organização entraria na
+     * segunda. Ligar só com a identidade da pessoa conferida por fora.
+     */
+    AURORA_CONTA_ENTRE_ORGANIZACOES: booleanish.default(false),
+
+    /**
      * Quem pode dizer à API qual é o IP do cliente (`req.ip`, chave do limite de
      * tentativas de entrada).
      *

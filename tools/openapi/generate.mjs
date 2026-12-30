@@ -21,6 +21,7 @@ import { createRequire } from 'node:module';
 import { writeFileSync, readFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ROTAS_FORA_DO_ESCOPO } from './rotas-fora-do-escopo.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -117,6 +118,7 @@ function lerRotas() {
 
 const contratos = require(join(RAIZ, 'packages', 'contracts', 'src', 'index.ts'));
 const { allOperations, operationForRoute, normalizePath, toJsonSchema } = contratos;
+const { entidadeDoCaminho } = require(join(RAIZ, 'apps', 'api', 'src', 'common', 'scope.guard.ts'));
 
 /* -------------------------------------------------------------------------- */
 /* 3. O documento                                                              */
@@ -334,6 +336,29 @@ function gerar() {
     );
   }
 
+  /*
+   * ROTA COM IDENTIFICADOR QUE NINGUÉM RECORTA POR CLIENTE E SETOR (IT-SEC-14).
+   *
+   * O ScopeGuard falha ABERTO para caminho que não conhece. Toda rota com
+   * parâmetro precisa estar na lista dele ou na de exceções conferidas; exceção
+   * que sobra também acusa, para a lista não virar um arquivo morto.
+   */
+  const semEscopo = [];
+  const usadas = new Set();
+  const idFicticio = '00000000-0000-4000-8000-000000000000';
+  for (const rota of rotas) {
+    if (!rota.path.includes(':')) continue;
+    const coberta = entidadeDoCaminho(comPrefixo(rota.path).replace(/:[A-Za-z0-9_]+/g, idFicticio));
+    const chave = `${rota.method} ${rota.path}`;
+    if (coberta) continue;
+    if (ROTAS_FORA_DO_ESCOPO[chave]) usadas.add(chave);
+    else
+      semEscopo.push(`${chave} (${rota.controller}.${rota.handler}) não está no ScopeGuard nem nas exceções`);
+  }
+  for (const chave of Object.keys(ROTAS_FORA_DO_ESCOPO)) {
+    if (!usadas.has(chave)) semEscopo.push(`${chave}: exceção sobrando (rota removida ou já coberta)`);
+  }
+
   for (const op of allOperations()) {
     const existe = rotas.some(
       (r) => r.method === op.method && normalizePath(r.path) === normalizePath(op.path)
@@ -368,12 +393,13 @@ function gerar() {
     paths,
   };
 
-  return { doc, rotas, semContrato, contratosOrfaos, divergencias, escritaComLeitura, sombreadas };
+  return { doc, rotas, semContrato, contratosOrfaos, divergencias, escritaComLeitura, sombreadas, semEscopo };
 }
 
 /* -------------------------------------------------------------------------- */
 
-const { doc, rotas, semContrato, contratosOrfaos, divergencias, escritaComLeitura, sombreadas } = gerar();
+const { doc, rotas, semContrato, contratosOrfaos, divergencias, escritaComLeitura, sombreadas, semEscopo } =
+  gerar();
 const texto = JSON.stringify(doc, null, 2) + '\n';
 
 const comContrato = rotas.length - semContrato.length;
@@ -394,6 +420,10 @@ if (escritaComLeitura.length) {
   console.log('\n✗ escrita guardada por permissão de leitura:');
   escritaComLeitura.forEach((e) => console.log('  · ' + e));
 }
+if (semEscopo.length) {
+  console.log('\n✗ rota com identificador sem recorte de cliente e setor:');
+  semEscopo.forEach((x) => console.log('  · ' + x));
+}
 if (contratosOrfaos.length) {
   console.log('\n✗ contrato sem rota correspondente:');
   contratosOrfaos.forEach((c) => console.log('  · ' + c));
@@ -403,7 +433,8 @@ const quebrado =
   divergencias.length > 0 ||
   contratosOrfaos.length > 0 ||
   escritaComLeitura.length > 0 ||
-  sombreadas.length > 0;
+  sombreadas.length > 0 ||
+  semEscopo.length > 0;
 
 if (conferir) {
   const atual = existsSync(SAIDA) ? readFileSync(SAIDA, 'utf8') : '';

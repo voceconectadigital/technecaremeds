@@ -115,7 +115,7 @@ describe('o banco recusa vínculo sem escopo', () => {
       withTenant(t.db, ctx, (s) =>
         s.query(`DELETE FROM aurora.membership_scopes WHERE membership_id = $1`, [MEM])
       )
-    ).rejects.toThrow(/não se apaga/);
+    ).rejects.toThrow(/permission denied/i);
   });
 });
 
@@ -178,7 +178,7 @@ describe('convite', () => {
     expect(achou).toEqual([]);
   });
 
-  it('o mesmo e-mail em outra organização reaproveita a pessoa', async () => {
+  it('o mesmo e-mail em outra organização é recusado; só com liberação explícita reaproveita a pessoa', async () => {
     const ORG2 = newId(),
       U2 = newId(),
       M2 = newId();
@@ -195,8 +195,17 @@ describe('convite', () => {
       permissions: PERMISSION_KEYS,
     });
 
+    // Padrão (IT-SEC-01): quem definiu a senha na primeira organização entraria na segunda.
+    await expect(
+      withTenant(t.db, ctx2, (s) => inviteMember(s, { email: 'joao.silva@conv.test', name: 'João Silva' }))
+    ).rejects.toThrow(/não pode ser adicionado/);
+
     const r = await withTenant(t.db, ctx2, (s) =>
-      inviteMember(s, { email: 'joao.silva@conv.test', name: 'João Silva' })
+      inviteMember(
+        s,
+        { email: 'joao.silva@conv.test', name: 'João Silva' },
+        { permitirContaDeOutraOrganizacao: true }
+      )
     );
     // Uma pessoa, dois vínculos: é o que faz o seletor de organização mostrar
     // as duas em vez de metade.

@@ -11,8 +11,11 @@ import { Controller, Get, Inject } from '@nestjs/common';
 import { checkConnectivity, type Database } from '@aurora/db';
 import { DATABASE } from '../common/tokens';
 
+/**
+ * SEM o commit: a rota é pública e o repositório também, e o par diria a quem sonda
+ * exatamente qual código está no ar (IT-SEC-17). A publicação compara a `impressao`.
+ */
 interface Versao {
-  commit: string | null;
   impressao: string | null;
   construido_em: string | null;
 }
@@ -26,12 +29,11 @@ function lerVersao(): Versao {
     // Compilado, este arquivo está em apps/api/dist/health/; o build grava ao lado de dist/.
     const v = JSON.parse(readFileSync(join(__dirname, '..', 'versao.json'), 'utf8')) as Partial<Versao>;
     return {
-      commit: typeof v.commit === 'string' ? v.commit : null,
       impressao: typeof v.impressao === 'string' ? v.impressao : null,
       construido_em: typeof v.construido_em === 'string' ? v.construido_em : null,
     };
   } catch {
-    return { commit: null, impressao: null, construido_em: null };
+    return { impressao: null, construido_em: null };
   }
 }
 

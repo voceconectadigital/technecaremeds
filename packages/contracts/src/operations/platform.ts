@@ -28,8 +28,6 @@ export const healthLive = defineOperation({
  * depende dela (ver tools/imagem/versao.mjs).
  */
 export const HealthVersion = z.object({
-  /** Commit da imagem, quando o build o recebe; nulo fora da imagem ou sem .git. */
-  commit: z.string().nullable(),
   /** sha-256 (12 hex) do código da API — comparável com `node tools/imagem/versao.mjs`. */
   impressao: z.string().nullable(),
   construido_em: z.string().nullable(),
@@ -41,7 +39,7 @@ export const healthVersion = defineOperation({
   path: '/health/version',
   summary: 'Qual código está rodando',
   description:
-    'Commit e impressão digital do código da API, gravados no build da imagem. Pública, como as outras de saúde.',
+    'Impressão digital do código da API, gravada no build da imagem. Pública, como as outras de saúde.',
   public: true,
   response: HealthVersion,
 });

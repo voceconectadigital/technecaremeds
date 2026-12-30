@@ -149,8 +149,9 @@ export const membersInvite = defineOperation({
     'Cria pessoa, vínculo, escopo e papéis numa transação só. O escopo é parte do convite e ' +
     'não um segundo passo: sem ele a pessoa entra numa tela vazia e não consegue distinguir ' +
     'isso de falta de permissão — e o banco recusa o vínculo cego de qualquer forma. ' +
-    'Quando o e-mail já existe na plataforma, a MESMA pessoa ganha mais um vínculo: duas ' +
-    'identidades para o mesmo endereço quebrariam o seletor de organização.',
+    'E-mail que já tem conta em outra organização é recusado (409): o e-mail não é verificado, e ' +
+    'quem definiu a senha lá entraria aqui. Com AURORA_CONTA_ENTRE_ORGANIZACOES ligada, a MESMA ' +
+    'pessoa ganha mais um vínculo.',
   permissions: ['organization.manage_members'],
   body: InviteInput,
   response: z.object({

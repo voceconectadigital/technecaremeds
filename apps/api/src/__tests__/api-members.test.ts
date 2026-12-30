@@ -166,16 +166,35 @@ describe('convite (POST /organizations/current/members)', () => {
     expect(JSON.stringify(lista.body)).not.toContain('cego@membros-a.test');
   });
 
-  it('a mesma pessoa em duas organizações é um cadastro só', async () => {
+  it('conta de outra organização: recusada por padrão, um cadastro só quando liberada (IT-SEC-01)', async () => {
     const email = 'consultora@parceira.test';
     const emA = await comoDona(http.post('/v1/organizations/current/members')).send({
       email,
       name: 'Consultora',
     });
-    const emB = await http
-      .post('/v1/organizations/current/members')
-      .set('authorization', `Bearer ${tokenFor(DONO_B)}`)
-      .send({ email, name: 'Consultora' });
+    const convidarEmB = (alvo: ReturnType<typeof request>) =>
+      alvo
+        .post('/v1/organizations/current/members')
+        .set('authorization', `Bearer ${tokenFor(DONO_B)}`)
+        .send({ email, name: 'Consultora' });
+
+    const recusado = await convidarEmB(http);
+    expect(recusado.status).toBe(409);
+    // A recusa não conta de quem é a conta nem onde ela está.
+    expect(JSON.stringify(recusado.body)).not.toMatch(/Membros A|outra organização|user_id/i);
+
+    const liberada = await createApp({
+      db: t.db,
+      env: loadEnv({
+        DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
+        NODE_ENV: 'test',
+        AURORA_LOG_LEVEL: 'fatal',
+        AURORA_CONTA_ENTRE_ORGANIZACOES: 'true',
+      } as NodeJS.ProcessEnv),
+    });
+    await liberada.init();
+    const emB = await convidarEmB(request(liberada.getHttpServer()));
+    await liberada.close();
 
     expect(emA.body.reused_user).toBe(false);
     expect(emB.body.reused_user).toBe(true);
@@ -286,6 +305,8 @@ describe('a resposta cumpre o contrato', () => {
     const r = await http.get('/v1/health/version').expect(200);
     const conferido = healthVersion.response.safeParse(r.body);
     expect(conferido.success ? null : conferido.error.issues).toBeNull();
+    // Rota pública não conta qual commit está no ar (IT-SEC-17).
+    expect(r.body).not.toHaveProperty('commit');
   });
 
   /*

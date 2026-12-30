@@ -533,7 +533,7 @@ describe('medição do período', () => {
           passado,
         ])
       )
-    ).rejects.toThrow(/já está fechado/);
+    ).rejects.toThrow(/permission denied/i);
   });
 
   it('o fechamento emite evento com os números do mês', async () => {

@@ -17759,7 +17759,7 @@
       "get": {
         "operationId": "health.version",
         "summary": "Qual código está rodando",
-        "description": "Commit e impressão digital do código da API, gravados no build da imagem. Pública, como as outras de saúde.",
+        "description": "Impressão digital do código da API, gravada no build da imagem. Pública, como as outras de saúde.",
         "tags": [
           "Health"
         ],
@@ -17775,16 +17775,6 @@
                   "$schema": "https://json-schema.org/draft/2020-12/schema",
                   "type": "object",
                   "properties": {
-                    "commit": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
                     "impressao": {
                       "anyOf": [
                         {
@@ -17807,7 +17797,6 @@
                     }
                   },
                   "required": [
-                    "commit",
                     "impressao",
                     "construido_em"
                   ]
@@ -42202,7 +42191,7 @@
       "post": {
         "operationId": "members.invite",
         "summary": "Adiciona uma pessoa à organização",
-        "description": "Cria pessoa, vínculo, escopo e papéis numa transação só. O escopo é parte do convite e não um segundo passo: sem ele a pessoa entra numa tela vazia e não consegue distinguir isso de falta de permissão — e o banco recusa o vínculo cego de qualquer forma. Quando o e-mail já existe na plataforma, a MESMA pessoa ganha mais um vínculo: duas identidades para o mesmo endereço quebrariam o seletor de organização.",
+        "description": "Cria pessoa, vínculo, escopo e papéis numa transação só. O escopo é parte do convite e não um segundo passo: sem ele a pessoa entra numa tela vazia e não consegue distinguir isso de falta de permissão — e o banco recusa o vínculo cego de qualquer forma. E-mail que já tem conta em outra organização é recusado (409): o e-mail não é verificado, e quem definiu a senha lá entraria aqui. Com AURORA_CONTA_ENTRE_ORGANIZACOES ligada, a MESMA pessoa ganha mais um vínculo.",
         "tags": [
           "Members"
         ],

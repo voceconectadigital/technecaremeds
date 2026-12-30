@@ -118,16 +118,20 @@ export class MembersController {
     const entrada = parseWith(membersInvite.body, body);
 
     const r = await withTenant(this.db, ctx, (s) =>
-      inviteMember(s, {
-        email: entrada.email,
-        name: entrada.name,
-        profileKey: entrada.profile,
-        ...cadastroDoCorpo(entrada),
-        seatType: entrada.seat_type,
-        roleKeys: entrada.role_keys,
-        scope: escopoDoCorpo(entrada),
-        dailyHours: entrada.daily_hours ?? null,
-      })
+      inviteMember(
+        s,
+        {
+          email: entrada.email,
+          name: entrada.name,
+          profileKey: entrada.profile,
+          ...cadastroDoCorpo(entrada),
+          seatType: entrada.seat_type,
+          roleKeys: entrada.role_keys,
+          scope: escopoDoCorpo(entrada),
+          dailyHours: entrada.daily_hours ?? null,
+        },
+        { permitirContaDeOutraOrganizacao: this.env.AURORA_CONTA_ENTRE_ORGANIZACOES }
+      )
     );
 
     return { membership_id: r.membershipId, user_id: r.userId, reused_user: r.reusedUser };

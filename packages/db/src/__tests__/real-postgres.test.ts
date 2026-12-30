@@ -627,7 +627,12 @@ describe.skipIf(!rodar)('convite sob o papel de aplicação real', () => {
     const email = `consultor-${Date.now()}@pg.test`;
 
     const naA = await withTenant(db, ctxA, (s) => inviteMember(s, { email, name: 'Carla Consultora' }));
-    const naB = await withTenant(db, ctxB, (s) => inviteMember(s, { email, name: 'Carla Consultora' }));
+    await expect(
+      withTenant(db, ctxB, (s) => inviteMember(s, { email, name: 'Carla Consultora' }))
+    ).rejects.toThrow(/não pode ser adicionado/);
+    const naB = await withTenant(db, ctxB, (s) =>
+      inviteMember(s, { email, name: 'Carla Consultora' }, { permitirContaDeOutraOrganizacao: true })
+    );
 
     expect(naA.reusedUser).toBe(false);
     expect(naB.reusedUser).toBe(true);

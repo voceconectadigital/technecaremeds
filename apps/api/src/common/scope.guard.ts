@@ -22,7 +22,7 @@
  * baixo — este guard só estreita, nunca alarga.
  */
 import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
-import { NotFoundError } from '@aurora/domain';
+import { NotFoundError, isUuid } from '@aurora/domain';
 import { withTenant, type Database } from '@aurora/db';
 import type { AuroraRequest } from './context.middleware';
 
@@ -81,12 +81,18 @@ const ORIGEM = {
                       JOIN aurora.maintenance_plans p ON p.id = c.plan_id
                       LEFT JOIN aurora.assets a       ON a.id = i.asset_id
                      WHERE i.id = $2`,
+  // O lote de importação é DE um cliente (auditoria 29/12/2026): sem esta regra, um
+  // gestor restrito ao Hospital A lia e processava o lote do Hospital B.
+  import_batch: `SELECT customer_id, NULL::uuid AS location_id FROM aurora.import_batches WHERE id = $2`,
 } as const;
 
 type Origem = keyof typeof ORIGEM;
 
 /**
  * Lista fechada: caminho → entidade. A ordem não importa (os padrões não se sobrepõem).
+ *
+ * Rota nova com identificador entra AQUI ou, justificada, em
+ * `tools/openapi/rotas-fora-do-escopo.mjs`: `npm run openapi:check` falha sem uma das duas.
  *
  * Os padrões são casados contra o caminho NORMALIZADO (`normalizarCaminho`) e
  * também sem diferenciar maiúsculas: o Express 5 roteia sem diferenciar e
@@ -115,6 +121,7 @@ export const REGRAS_DE_ESCOPO: readonly [RegExp, Origem][] = [
   [R(`maintenance-plans/tasks/${UUID}`), 'plan_task'],
   [R(`maintenance-plans/cycles/${UUID}`), 'plan_cycle'],
   [R(`maintenance-plans/cycle-items/${UUID}`), 'plan_cycle_item'],
+  [R(`imports/${UUID}`), 'import_batch'],
   // A linha do tempo de um registro tem o escopo DO registro.
   [TIMELINE('work_orders'), 'work_order'],
   [TIMELINE('assets'), 'asset'],
@@ -124,6 +131,38 @@ export const REGRAS_DE_ESCOPO: readonly [RegExp, Origem][] = [
   [TIMELINE('quotes'), 'quote'],
   [TIMELINE('documents'), 'document'],
 ];
+
+/**
+ * Criação que recebe no CORPO o registro a que se liga, e não o confere no handler
+ * (auditoria 29/12/2026). Quem é restrito ao Hospital A criava OS, contrato e
+ * documento, ou importava equipamentos, no Hospital B, desde que soubesse o id.
+ * As demais rotas de criação já conferem no próprio handler.
+ *
+ * O nome do campo é o que CADA handler lê: aceitar os dois nomes em toda rota
+ * deixaria mandar um valor permitido num e o proibido no outro.
+ */
+const REGISTROS_NO_CORPO: Readonly<Record<string, Readonly<Record<string, Origem>>>> = {
+  '/v1/work-orders': { customer_id: 'customer', asset_id: 'asset', location_id: 'location' },
+  '/v1/contracts': { customerId: 'customer' },
+  '/v1/documents': { customerId: 'customer', assetId: 'asset', workOrderId: 'work_order' },
+  '/v1/assets/import': { customer_id: 'customer' },
+};
+
+function registrosDoCorpo(
+  metodo: string | undefined,
+  caminho: string,
+  corpo: unknown
+): { origem: Origem; id: string }[] {
+  const campos = metodo === 'POST' ? REGISTROS_NO_CORPO[caminho] : undefined;
+  if (!campos || !corpo || typeof corpo !== 'object') return [];
+  const alvos: { origem: Origem; id: string }[] = [];
+  for (const [campo, origem] of Object.entries(campos)) {
+    const id = (corpo as Record<string, unknown>)[campo];
+    // Ausente ou malformado: quem responde é a validação do handler.
+    if (isUuid(id)) alvos.push({ origem, id });
+  }
+  return alvos;
+}
 
 /**
  * O caminho como o roteador o enxerga: sem consulta, sem barras repetidas,
@@ -173,21 +212,26 @@ export class ScopeGuard implements CanActivate {
     // Codificação inválida no caminho de quem tem escopo restrito: recusa, em
     // vez de deixar a requisição passar sem conferência.
     if (caminho === null) throw new NotFoundError('registro não encontrado');
-    const alvo = entidadeDoCaminho(caminho);
-    if (!alvo) return true;
+    const doCaminho = entidadeDoCaminho(caminho);
+    const alvos = doCaminho
+      ? [doCaminho]
+      : registrosDoCorpo(req.method, caminho, (req as { body?: unknown }).body);
+    if (alvos.length === 0) return true;
 
     const dentro = await withTenant(this.db, ctx, async (s) => {
-      const linhas = await s.query<{ ok: boolean | null }>(
-        `WITH e AS (${ORIGEM[alvo.origem]})
-         SELECT (e.customer_id IN (SELECT customer_id FROM aurora.accessible_customer_ids($1))
-                 AND (e.location_id IS NULL
-                      OR e.location_id IN (SELECT location_id FROM aurora.accessible_location_ids($1)))) AS ok
-           FROM e`,
-        [ctx.membershipId, alvo.id]
-      );
-      // Não existe (ou é de outra organização, que a RLS esconde): o handler responde.
-      if (linhas.length === 0) return true;
-      return linhas[0]!.ok === true;
+      for (const alvo of alvos) {
+        const linhas = await s.query<{ ok: boolean | null }>(
+          `WITH e AS (${ORIGEM[alvo.origem]})
+           SELECT (e.customer_id IN (SELECT customer_id FROM aurora.accessible_customer_ids($1))
+                   AND (e.location_id IS NULL
+                        OR e.location_id IN (SELECT location_id FROM aurora.accessible_location_ids($1)))) AS ok
+             FROM e`,
+          [ctx.membershipId, alvo.id]
+        );
+        // Não existe (ou é de outra organização, que a RLS esconde): o handler responde.
+        if (linhas.length > 0 && linhas[0]!.ok !== true) return false;
+      }
+      return true;
     });
 
     if (!dentro) throw new NotFoundError('registro não encontrado');
