@@ -97,8 +97,9 @@ Vencida a data, o CI volta a reprovar.
 | Typecheck, lint, formatação, contratos da API, marca, especificação e segredos | Aprovados |
 | Dependências (`tools/ci/check-audit.mjs`) | Aprovado, com as 2 exceções datadas |
 
-**Não foi rodado aqui**, e o CI do GitHub roda ao abrir o PR: testes contra PostgreSQL 16 real e testes no navegador.
-**Também não foi testado:** a construção da imagem Docker com o digest fixado e a do aplicativo Android.
+**Não foi rodado aqui**, e o CI do GitHub roda no PR: testes contra PostgreSQL 16 real, testes no navegador e a imagem
+Docker, que ganhou um job próprio (`Imagem de produção`): gera a imagem com o digest fixado, aplica as migrations por ela
+e sobe API, workers e portão web. Antes, nenhum passo do CI testava a imagem. **Não foi testado:** o aplicativo Android.
 
 A suíte foi executada em blocos porque a máquina estava com pouca memória; dois blocos caíram por isso e passaram ao
 serem repetidos.

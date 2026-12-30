@@ -1789,15 +1789,16 @@ para concorrência. O que ele não prova tem suíte própria contra PostgreSQL r
 
 ## 25 · CI
 
-`.github/workflows/ci.yml`, três tarefas:
+`.github/workflows/ci.yml`, quatro tarefas:
 
 | Tarefa | Banco | Prova |
 | --- | --- | --- |
 | `estatico` | nenhum | spec:audit, typecheck, lint, formatação, OpenAPI, marca, segredos |
 | `banco` | PostgreSQL 16 de serviço | a suíte com `AURORA_TEST_PG_URL` ligado |
 | `navegador` | PostgreSQL 16 de serviço | Playwright com a API sob papel **sem privilégio** |
+| `imagem` | PostgreSQL 16 em contêiner | a imagem do `Dockerfile` gerada e de pé: migrations, API, workers e portão web (`tools/imagem/testar.mjs`) |
 
-A `estatico` é separada de propósito: termina em segundos. **Todos os três
+A `estatico` é separada de propósito: termina em segundos. **Todas
 precisam passar** antes de merge. **O CI não publica nada** — não há passo de
 deploy; a demo é publicada pela integração Cloudflare Pages ↔ GitHub (§27-A),
 e o `e2e/demo` não roda no CI.
