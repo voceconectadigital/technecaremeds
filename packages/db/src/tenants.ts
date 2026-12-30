@@ -24,7 +24,7 @@ import {
 } from '@aurora/domain';
 import { withTenant, withPlatformSession, type Database } from './client';
 import { provisionOrganizationBaseline } from './provisioning';
-import { inviteMember } from './memberships';
+import { inviteMember, type InviteOptions } from './memberships';
 
 export interface TenantBranding {
   display_name?: string | null;
@@ -127,7 +127,8 @@ function validar(input: ProvisionTenantInput): string[] {
 export async function provisionTenant(
   db: Database,
   input: ProvisionTenantInput,
-  actor: { userId: string | null; requestId: string }
+  actor: { userId: string | null; requestId: string },
+  opcoes: InviteOptions = {}
 ): Promise<{ organizationId: string; adminMembershipId: string; reusedUser: boolean }> {
   await exigirAdminDePlataforma(db, actor.userId);
   const erros = validar(input);
@@ -163,12 +164,16 @@ export async function provisionTenant(
       [id, input.slug, input.name.trim(), input.taxId ?? null, JSON.stringify(settings), actor.userId]
     );
     await provisionOrganizationBaseline(s);
-    const convite = await inviteMember(s, {
-      email: input.admin.email,
-      name: input.admin.name,
-      seatType: 'staff',
-      roleKeys: ['admin'],
-    });
+    const convite = await inviteMember(
+      s,
+      {
+        email: input.admin.email,
+        name: input.admin.name,
+        seatType: 'staff',
+        roleKeys: ['admin'],
+      },
+      opcoes
+    );
     await s.query(`UPDATE aurora.memberships SET is_owner = true WHERE id = $1`, [convite.membershipId]);
     return { organizationId: id, adminMembershipId: convite.membershipId, reusedUser: convite.reusedUser };
   });

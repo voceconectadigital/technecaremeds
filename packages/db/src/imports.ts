@@ -43,10 +43,17 @@ export interface ImportBatchInput {
 
 export async function createImportBatch(
   session: TenantSession,
-  input: ImportBatchInput
+  input: ImportBatchInput,
+  /** Vínculo de quem cria, quando o escopo dele é restrito: o cliente precisa estar no alcance. */
+  scopeMembershipId: string | null = null
 ): Promise<{ id: string; attachment: { id: string; storageKey: string } | null }> {
   const ref = normalizeExternalRef(input.externalSource, 'lote');
-  const [cliente] = await session.query(`SELECT 1 FROM aurora.customers WHERE id = $1`, [input.customerId]);
+  const [cliente] = await session.query(
+    `SELECT 1 FROM aurora.customers
+      WHERE id = $1
+        AND ($2::uuid IS NULL OR id IN (SELECT customer_id FROM aurora.accessible_customer_ids($2)))`,
+    [input.customerId, scopeMembershipId]
+  );
   if (!cliente) throw new NotFoundError('Cliente', input.customerId);
 
   const id = newId();
@@ -328,9 +335,17 @@ const SELECAO_LOTE = `SELECT b.id, b.kind::text AS kind, b.mode::text AS mode, b
           WHERE import_batch_id = b.id ORDER BY uploaded_at LIMIT 1
        ) f ON true`;
 
-export async function listImportBatches(session: TenantSession): Promise<ImportBatchRow[]> {
+export async function listImportBatches(
+  session: TenantSession,
+  /** Vínculo de escopo restrito: só os lotes dos clientes que ele alcança. */
+  scopeMembershipId: string | null = null
+): Promise<ImportBatchRow[]> {
   const rows = await session.query<Record<string, unknown>>(
-    `${SELECAO_LOTE} ORDER BY b.created_at DESC LIMIT 200`
+    `${SELECAO_LOTE}
+      WHERE $1::uuid IS NULL
+         OR b.customer_id IN (SELECT customer_id FROM aurora.accessible_customer_ids($1))
+      ORDER BY b.created_at DESC LIMIT 200`,
+    [scopeMembershipId]
   );
   return rows.map(linhaDoLote);
 }

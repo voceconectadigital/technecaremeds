@@ -188,9 +188,12 @@ describe('isolamento entre organizações', () => {
   });
 
   it('DELETE de A não alcança linha de B', async () => {
-    await withTenant(t.db, ctxA, (s) =>
-      s.query('DELETE FROM aurora.memberships WHERE organization_id = $1', [ORG_B])
-    );
+    // Desde a 0095 a aplicação não apaga vínculo nenhum, nem o próprio.
+    await expect(
+      withTenant(t.db, ctxA, (s) =>
+        s.query('DELETE FROM aurora.memberships WHERE organization_id = $1', [ORG_B])
+      )
+    ).rejects.toThrow(/permission denied/i);
     const remaining = await t.raw(
       'SELECT count(*)::int AS c FROM aurora.memberships WHERE organization_id = $1',
       [ORG_B]

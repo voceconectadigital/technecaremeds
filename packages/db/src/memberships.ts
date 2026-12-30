@@ -115,7 +115,16 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
  * identidades — o que quebra a resolução de identidade do EPIC-002 e faz o
  * seletor de organização mostrar metade dos vínculos dela.
  */
-export async function inviteMember(session: TenantSession, input: InviteInput): Promise<InviteResult> {
+export interface InviteOptions {
+  /** `AURORA_CONTA_ENTRE_ORGANIZACOES`. Sem ela, conta de outra organização é recusada (IT-SEC-01). */
+  permitirContaDeOutraOrganizacao?: boolean;
+}
+
+export async function inviteMember(
+  session: TenantSession,
+  input: InviteInput,
+  opcoes: InviteOptions = {}
+): Promise<InviteResult> {
   const email = input.email.trim().toLowerCase();
   if (!EMAIL.test(email)) {
     throw new ValidationError('informe um endereço de e-mail válido', { field: 'email' });
@@ -166,8 +175,8 @@ export async function inviteMember(session: TenantSession, input: InviteInput): 
   });
 
   /*
-   * A pessoa pode já existir na plataforma — o consultor que atende duas
-   * empresas é o caso normal, não a exceção. A resolução por e-mail devolve só
+   * A pessoa pode já existir na plataforma (o consultor que atende duas
+   * empresas). A resolução por e-mail devolve só
    * o identificador, através de função estreita (0040), porque a RLS de `users`
    * esconde — corretamente — quem pertence a outra organização.
    */
@@ -179,7 +188,7 @@ export async function inviteMember(session: TenantSession, input: InviteInput): 
   const reusedUser = Boolean(achado?.id);
   const userId = achado?.id ?? newId();
 
-  if (reusedUser) {
+  if (achado?.id) {
     const [jaVinculado] = await session.query<{ id: string; status: string }>(
       `SELECT id, status FROM aurora.memberships WHERE user_id = $1 AND organization_id = $2`,
       [userId, org]
@@ -189,6 +198,22 @@ export async function inviteMember(session: TenantSession, input: InviteInput): 
         jaVinculado.status === 'active'
           ? `${email} já faz parte desta organização`
           : `${email} já tem vínculo com esta organização, em situação "${jaVinculado.status}" — reative em vez de convidar de novo`
+      );
+    }
+    /*
+     * CONTA QUE JÁ EXISTE FORA DAQUI NÃO GANHA VÍNCULO (IT-SEC-01, 29/12/2026).
+     *
+     * A conta é única por e-mail e o e-mail não é verificado: quem a criou em
+     * outra organização pode ter escolhido a senha dela. Dar o vínculo aqui
+     * entregaria esta organização a quem conhece aquela senha. Fica recusado até
+     * haver prova de posse do e-mail, salvo liberação explícita na configuração.
+     *
+     * A exceção é a própria pessoa autenticada (o administrador de plataforma
+     * que abre um negócio para si): ela já provou que a conta é dela.
+     */
+    if (!opcoes.permitirContaDeOutraOrganizacao && userId !== session.context.actorId) {
+      throw new ConflictError(
+        `${email} não pode ser adicionado por esta tela. Use outro e-mail ou fale com o suporte.`
       );
     }
   }

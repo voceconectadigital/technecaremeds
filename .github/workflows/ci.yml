@@ -4,15 +4,15 @@ name: CI
 #
 #   · Rápido   — job `estatico` (~1 min). Roda em TODO push de PR, inclusive PR
 #                em rascunho, e em todo push na main.
-#   · Completo — `banco` + `navegador` (~13 min). Roda só em PR FORA de
+#   · Completo — `banco`, `navegador` e `imagem`, em paralelo. Roda só em PR FORA de
 #                rascunho (opened / reopened / ready_for_review / synchronize)
 #                que mexa em algo além de documentação. Na main, só se o commit
 #                ainda não tiver sido validado como PR.
 #
 # O ÚNICO check a exigir na branch protection é `Gate` (nome do job). Ele
 # sempre roda em PR pronto e na main, e falha fechado: se o completo era
-# necessário e não passou, o Gate fica vermelho. Os jobs `banco`/`navegador`
-# podem ficar `skipped` (conta como sucesso para check obrigatório), por isso
+# necessário e não passou, o Gate fica vermelho. Os jobs `banco`, `navegador`
+# e `imagem` podem ficar `skipped` (conta como sucesso para check obrigatório), por isso
 # NÃO devem ser exigidos individualmente. Em rascunho o Gate nem é criado — o
 # merge fica bloqueado (e rascunho não é mergeável de qualquer forma).
 on:
@@ -32,6 +32,10 @@ concurrency:
 # passa o `latest` para o Ubuntu 26, e a troca de sistema (Chromium do
 # Playwright, PostgreSQL de serviço, fontes) deve ser decisão nossa, testada
 # num PR — não algo que acontece sozinho numa terça-feira.
+#
+# Pelo mesmo motivo as actions são fixadas pelo SHA do commit, com a versão ao
+# lado: a etiqueta `v7` pode ser reapontada por quem controla o repositório da
+# action, e o que ela executa enxerga o token deste job. O Dependabot propõe a troca.
 jobs:
   # ---------------------------------------------------------------------------
   # O portão rápido: nada que precise de banco.
@@ -44,7 +48,7 @@ jobs:
     name: Estático
     runs-on: ubuntu-24.04
     outputs:
-      # 'true' = o CI completo (banco + navegador) é exigido para este evento.
+      # 'true' = o CI completo (banco + navegador + imagem) é exigido para este evento.
       full: ${{ steps.escopo.outputs.full }}
     steps:
       # Decide se o completo é necessário. Falha FECHADO: qualquer dúvida ou
@@ -97,8 +101,8 @@ jobs:
           echo "full=$full ($reason)"
           echo "full=$full" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -133,6 +137,9 @@ jobs:
 
       - name: Verificação de segredos versionados
         run: node tools/ci/check-secrets.mjs
+
+      - name: Dependências com falha conhecida
+        run: node tools/ci/check-audit.mjs
 
   # ---------------------------------------------------------------------------
   # A suíte contra PostgreSQL DE VERDADE.
@@ -187,8 +194,8 @@ jobs:
       AURORA_TEST_PG_URL: postgres://postgres:ci_only_not_a_secret@localhost:5432/aurora_ci
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -239,8 +246,8 @@ jobs:
       AURORA_E2E_ADMIN_DATABASE_URL: postgres://postgres:ci_only_not_a_secret@localhost:5432/aurora_e2e
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -268,7 +275,7 @@ jobs:
       # aconteceu no servidor.
       - name: Relatório da execução
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: |
@@ -277,16 +284,37 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
+  # A IMAGEM que vai para produção, gerada e posta de pé.
+  #
+  # Os outros jobs rodam o código-fonte. Este gera a imagem do Dockerfile, aplica
+  # as migrations por ela num PostgreSQL vazio e sobe API, workers e portão web
+  # com os logins separados, como o HostPanel. Não publica a imagem em lugar nenhum.
+  # ---------------------------------------------------------------------------
+  imagem:
+    name: Imagem de produção
+    needs: estatico
+    if: needs.estatico.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Gerar a imagem e conferir se ela funciona
+        run: node tools/imagem/testar.mjs
+
+  # ---------------------------------------------------------------------------
   # O check OBRIGATÓRIO. Único nome a configurar na branch protection: `Gate`.
   #
   # Roda sempre (mesmo com dependência pulada/falha) em PR pronto e na main; em
   # PR rascunho nem é criado. Passa somente se o estático passou E, quando o
-  # completo era exigido, banco e navegador também passaram. Se o escopo não
+  # completo era exigido, banco, navegador e imagem também passaram. Se o escopo não
   # pôde ser decidido (estatico falhou), fica vermelho.
   # ---------------------------------------------------------------------------
   gate:
     name: Gate
-    needs: [estatico, banco, navegador]
+    needs: [estatico, banco, navegador, imagem]
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     steps:
@@ -295,12 +323,13 @@ jobs:
           ESTATICO: ${{ needs.estatico.result }}
           BANCO: ${{ needs.banco.result }}
           NAVEGADOR: ${{ needs.navegador.result }}
+          IMAGEM: ${{ needs.imagem.result }}
           FULL: ${{ needs.estatico.outputs.full }}
         run: |
-          echo "estatico=$ESTATICO banco=$BANCO navegador=$NAVEGADOR full=$FULL"
+          echo "estatico=$ESTATICO banco=$BANCO navegador=$NAVEGADOR imagem=$IMAGEM full=$FULL"
           [ "$ESTATICO" = "success" ] || { echo "::error::Estático não passou"; exit 1; }
           if [ "$FULL" = "true" ]; then
-            [ "$BANCO" = "success" ] && [ "$NAVEGADOR" = "success" ] \
+            [ "$BANCO" = "success" ] && [ "$NAVEGADOR" = "success" ] && [ "$IMAGEM" = "success" ] \
               || { echo "::error::CI completo exigido e não aprovado"; exit 1; }
           elif [ "$FULL" != "false" ]; then
             echo "::error::Escopo indeterminado"; exit 1

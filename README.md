@@ -3,8 +3,7 @@
 Plataforma multitenant de gestão de ativos e manutenção — engenharia clínica,
 manutenção hospitalar e, adiante, outros mercados de gestão de ativos.
 
-> **Status:** fundação em desenvolvimento (F0 / EPIC-001).
-> Nada em produção. Nenhum deploy. Ver `docs/PROGRESS.md`.
+> **Status:** em produção. Estado atual, versão publicada e pendências em `docs/AI-HANDOFF.md`.
 
 ## Documentação
 

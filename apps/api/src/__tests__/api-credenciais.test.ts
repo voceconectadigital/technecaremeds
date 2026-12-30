@@ -457,6 +457,46 @@ describe('comando administrativo — só a senha', () => {
   });
 });
 
+/**
+ * IT-SEC-01 (auditoria de 29/12/2026). A organização A cadastra o e-mail de alguém
+ * que ainda não tem conta, escolhe a senha e espera: quando a organização B
+ * convidava o mesmo e-mail, o vínculo dela caía na conta cuja senha A conhece.
+ */
+describe('conta criada por outra organização', () => {
+  it('não é aproveitada no convite, e quem sabe a senha dela não entra na segunda organização', async () => {
+    const alvo = 'futura.gestora@hospital.test';
+    const convidar = (autor: { email: string }, organizacao: string, papel: string) =>
+      http
+        .post('/v1/organizations/current/members')
+        .set('authorization', `Bearer ${tokens.get(autor.email)}`)
+        .set('x-aurora-organization', organizacao)
+        .send({ email: alvo, name: 'Futura Gestora', role_keys: [papel] });
+
+    const plantada = await convidar(deFora, OUTRA, 'technician');
+    expect(plantada.status).toBe(201);
+    expect(
+      (await definir(deFora, { membershipId: plantada.body.membership_id }, {}, OUTRA)).status
+    ).toBeLessThan(300);
+    const sessao = await http
+      .post('/v1/auth/password/first-access')
+      .send({ email: alvo, senha_atual: TEMPORARIA, senha_nova: DEFINITIVA });
+    expect(sessao.status).toBe(200);
+
+    // Os testes acima redefiniram a senha do administrador e derrubaram a sessão dele.
+    tokens.set(admin.email, await tokenDe(admin.email, DEFINITIVA));
+    const antes = await retrato();
+    const segundo = await convidar(admin, ORG, 'admin');
+    expect(segundo.status).toBe(409);
+    expect(await retrato()).toEqual(antes);
+
+    const r = await http
+      .get('/v1/organizations/current')
+      .set('authorization', `Bearer ${sessao.body.token}`)
+      .set('x-aurora-organization', ORG);
+    expect([401, 403, 404]).toContain(r.status);
+  });
+});
+
 describe('limite de tentativas e sigilo', () => {
   it('a confirmação errada em série é barrada, e aí nem a senha certa redefine', async () => {
     const situacoes: number[] = [];

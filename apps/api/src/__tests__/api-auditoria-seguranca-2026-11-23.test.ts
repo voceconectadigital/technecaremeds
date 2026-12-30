@@ -321,6 +321,8 @@ describe('SEG-09 · cabeçalhos da API', () => {
     expect(r.headers['cache-control']).toBe('no-store');
     expect(r.headers['x-frame-options']).toBe('DENY');
     expect(r.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    // IT-SEC-17 (auditoria de 29/12/2026): a API não mandava HSTS.
+    expect(r.headers['strict-transport-security']).toBe('max-age=31536000');
   });
 });
 

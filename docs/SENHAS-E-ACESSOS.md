@@ -28,6 +28,7 @@ Redefinir ou trocar encerra as sessões anteriores. Nada disso muda papel, permi
 | A própria conta pela tela de usuários | exige a senha atual | Meu perfil |
 | Pessoa com permissão ou escopo maior que o seu | seria ganhar o acesso dela | outro administrador, com mais alcance |
 | Pessoa com vínculo em outra organização | a conta é uma só; daria acesso à outra | ela mesma troca; esquecida, comando abaixo |
+| Adicionar e-mail que já tem conta em outra organização | quem definiu a senha lá entraria aqui | outro e-mail, ou liberação (Limites conhecidos) |
 | Pessoa suspensa ou bloqueada | primeiro reativar | Reativar acesso |
 
 ## Comando administrativo (quem tem acesso ao servidor)
@@ -45,10 +46,11 @@ ainda não foi ensaiado: ensaie antes de precisar.
 - **Não há recuperação por e-mail** (abaixo). Se o único administrador esquecer a senha, só o comando resolve: crie um
   segundo administrador.
 - O e-mail não é verificado. Quem cria uma conta escolhe o endereço e a senha temporária; confira o endereço.
-- **A senha acompanha a conta.** Se a organização A cria uma conta com o e-mail de alguém e define a senha, e depois
-  a organização B adiciona o mesmo e-mail, quem conhece a senha também entra em B. A redefinição pela tela passa a ser
-  recusada (dois vínculos), mas a senha já definida continua. Fecha com verificação de e-mail, que depende do envio.
-  Hoje há uma só organização.
+- **A senha acompanha a conta.** Quem define a senha de uma conta na organização A entraria também em B se B adicionasse
+  o mesmo e-mail. Por isso o convite **recusa** (409) e-mail que já tem conta em outra organização, inclusive o do
+  primeiro administrador de um negócio novo. Para liberar um caso legítimo (consultor que atende duas organizações),
+  confira a identidade da pessoa por fora, ligue `AURORA_CONTA_ENTRE_ORGANIZACOES=true` na API, adicione a pessoa e
+  desligue. A solução definitiva é a verificação de e-mail, que depende do envio.
 - A definitiva não vence por tempo.
 - Sem MFA.
 

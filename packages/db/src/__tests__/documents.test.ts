@@ -374,7 +374,7 @@ describe('assinatura e imutabilidade', () => {
       withTenant(t.db, ctx, (s) =>
         s.query(`DELETE FROM aurora.document_signatures WHERE document_id = $1`, [doc])
       )
-    ).rejects.toThrow(/não se altera nem se apaga/);
+    ).rejects.toThrow(/permission denied/i);
   });
 
   it('documento sem conteúdo consolidado não aceita assinatura', async () => {

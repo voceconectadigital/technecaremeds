@@ -6,8 +6,11 @@
 # frontend da equipe + `/v1` repassado à API interna); as migrations rodam one-off
 # com `node tools/db/run.mjs migrate`.
 # Nada de tsx em runtime: o que roda é o JavaScript do `tsc -b`.
+#
+# A imagem base é fixada pelo digest: a etiqueta muda de conteúdo sem aviso. As duas
+# linhas FROM mudam juntas, no PR que o Dependabot abre.
 
-FROM node:22-bookworm-slim AS build
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
 WORKDIR /repo
 COPY . .
 RUN npm ci --no-audit --no-fund
@@ -22,7 +25,7 @@ RUN npx vite build --config apps/web/vite.config.ts
 RUN node tools/imagem/apontar-dist.mjs
 RUN npm prune --omit=dev --no-audit --no-fund
 
-FROM node:22-bookworm-slim
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 ENV NODE_ENV=production \
     AURORA_COMPILADO=1 \
     AURORA_PORT=3000 \

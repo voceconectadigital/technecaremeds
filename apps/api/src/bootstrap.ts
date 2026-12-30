@@ -93,6 +93,8 @@ export async function createApp(deps: AppDeps): Promise<INestApplication> {
     res.setHeader('x-frame-options', 'DENY');
     res.setHeader('content-security-policy', "default-src 'none'; frame-ancestors 'none'");
     res.setHeader('referrer-policy', 'no-referrer');
+    // O navegador só o considera em HTTPS; a borda não o acrescenta (conferido em 29/12/2026).
+    res.setHeader('strict-transport-security', 'max-age=31536000');
     res.setHeader('cache-control', 'no-store');
     next();
   });

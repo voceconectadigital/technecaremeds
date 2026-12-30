@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      allowBackup="false": o aparelho guarda a sessão e as ordens baixadas para uso
+      sem rede. Com o backup ligado, isso ia para a nuvem pessoal do técnico e voltava
+      em outro aparelho. A cópia que vale é a do servidor, depois da sincronização.
+    -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

@@ -32,6 +32,7 @@ import { importsCreate, importsStageRows, importsRows } from '@aurora/contracts'
 import { RequirePermissions } from '../common/permissions.guard';
 import { parseWith } from '../common/contract-validation';
 import { uuidParam } from '../common/params';
+import { escopoRestrito } from '../common/scope-sql';
 import { DATABASE } from '../common/tokens';
 import type { AuroraRequest } from '../common/context.middleware';
 
@@ -42,7 +43,10 @@ export class ImportsController {
   @Get()
   @RequirePermissions('asset.import')
   async list(@Req() req: AuroraRequest): Promise<{ items: unknown[] }> {
-    const items = await withTenant(this.db, req.auroraContext!, (s) => listImportBatches(s));
+    const ctx = req.auroraContext!;
+    const items = await withTenant(this.db, ctx, (s) =>
+      listImportBatches(s, escopoRestrito(ctx) ? ctx.membershipId : null)
+    );
     return { items };
   }
 
@@ -52,23 +56,28 @@ export class ImportsController {
     @Req() req: AuroraRequest,
     @Body() body: unknown
   ): Promise<{ id: string; attachment_id: string | null; storage_key: string | null }> {
+    const ctx = req.auroraContext!;
     const b = parseWith(importsCreate.body, body);
-    const r = await withTenant(this.db, req.auroraContext!, (s) =>
-      createImportBatch(s, {
-        kind: b.kind,
-        mode: b.mode,
-        externalSource: b.external_source,
-        customerId: b.customer_id,
-        description: b.description,
-        file: b.file
-          ? {
-              fileName: b.file.file_name,
-              contentType: b.file.content_type,
-              byteSize: b.file.byte_size,
-              sha256: b.file.sha256,
-            }
-          : null,
-      })
+    const r = await withTenant(this.db, ctx, (s) =>
+      createImportBatch(
+        s,
+        {
+          kind: b.kind,
+          mode: b.mode,
+          externalSource: b.external_source,
+          customerId: b.customer_id,
+          description: b.description,
+          file: b.file
+            ? {
+                fileName: b.file.file_name,
+                contentType: b.file.content_type,
+                byteSize: b.file.byte_size,
+                sha256: b.file.sha256,
+              }
+            : null,
+        },
+        escopoRestrito(ctx) ? ctx.membershipId : null
+      )
     );
     return {
       id: r.id,

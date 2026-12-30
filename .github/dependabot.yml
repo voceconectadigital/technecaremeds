@@ -1,0 +1,27 @@
+# Só ABRE pull request: nada aqui mescla sozinho, e o `Gate` continua obrigatório.
+#
+# Existe por causa da fixação por SHA e por digest (IT-SEC-05/14): versão fixa não
+# muda debaixo de nós, e em troca alguém precisa avisar quando há correção.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ['*'] }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: monthly }
+    ignore:
+      # Trocar a versão maior do Node é decisão nossa, junto com o CI.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 3
+    groups:
+      correcoes: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']

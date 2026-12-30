@@ -8,14 +8,18 @@
  */
 import { Body, Controller, Get, Inject, Post, Req } from '@nestjs/common';
 import { isPlatformAdmin, listTenants, provisionTenant, type Database } from '@aurora/db';
+import type { AuroraEnv } from '@aurora/config';
 import { platformTenantsCreate } from '@aurora/contracts';
 import { parseWith } from '../common/contract-validation';
-import { DATABASE } from '../common/tokens';
+import { DATABASE, ENV } from '../common/tokens';
 import type { AuroraRequest } from '../common/context.middleware';
 
 @Controller('platform')
 export class PlatformTenantsController {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(ENV) private readonly env: AuroraEnv
+  ) {}
 
   @Get('me')
   async me(@Req() req: AuroraRequest): Promise<{ platform_admin: boolean }> {
@@ -41,7 +45,8 @@ export class PlatformTenantsController {
         domain: b.domain ?? null,
         admin: b.admin,
       },
-      { userId: ctx.actorId, requestId: ctx.requestId }
+      { userId: ctx.actorId, requestId: ctx.requestId },
+      { permitirContaDeOutraOrganizacao: this.env.AURORA_CONTA_ENTRE_ORGANIZACOES }
     );
     return {
       organization_id: r.organizationId,

@@ -24,6 +24,12 @@
 (+ `operator`, `manager`) · **2208 testes de unidade/HTTP** (32 pulados sem PostgreSQL real) ·
 **121 testes de navegador** (32 arquivos)
 
+> **Auditoria de segurança (29/12/2026, branch `fix/auditoria-seguranca-2026-12-29`; NÃO PUBLICADA).** Relatório:
+> `docs/auditoria/RELATORIO_AUDITORIA_SEGURANCA_2026-12-29.md`. Migration nova: `0095_privilegios_minimos.sql` (só retira
+> privilégio). Tabela nova que precise de `DELETE` concede na própria migration e entra em `privilegios-minimos.test.ts`.
+> Convite não aproveita conta de outra organização (`AURORA_CONTA_ENTRE_ORGANIZACOES`). Rota nova com identificador entra
+> no `ScopeGuard` ou, justificada, em `tools/openapi/rotas-fora-do-escopo.mjs`.
+
 > **Homologação final (22/12/2026, PR #67, merge `b3befbb`; PUBLICADA em API, workers e sistema; produção com 94
 > migrations).** Relatório: `docs/auditoria/RELATORIO_HOMOLOGACAO_FINAL_2026-12-22.md`.
 > Migration mais recente: `0094_item_do_plano_segue_os_reaberta.sql` (reabrir a OS tira a marca de "feito" do item do
@@ -1733,10 +1739,12 @@ pública única** além do login: `/q/:token`, limitada por origem e sem orácul
 **Tempo-limite de banco (PF-75):** implementado por transação (`statement_timeout` e
 `idle_in_transaction_session_timeout` locais: 60 s na API, 300 s nos workers) — não está mais bloqueado.
 
-**Faltando:** MFA · CSP bloqueante (está Report-Only) · permissões por contrato e por ativo · criptografia de campo ·
-rotina de backup/restauração versionada (o restore drill é feito a cada deploy) · auditoria em `checklist_answers` e
-`attachments` · troca da senha da conta de demonstração local que está no
-histórico do Git (§28).
+**Privilégio mínimo (0095, 29/12/2026):** `aurora_app` só apaga em nove tabelas (`privilegios-minimos.test.ts` cobra a
+lista) e a API recusa subir com login que herde outro papel do Aurora.
+
+**Faltando:** MFA · permissões por contrato e por ativo · criptografia de campo · restauração ensaiada em outra máquina
+(o drill roda no mesmo servidor) · troca da senha da conta de demonstração local que está no histórico do Git (§28).
+A CSP já é bloqueante (23/11), e `checklist_answers` e `attachments` já têm trilha (0047 e 0053).
 
 ---
 
@@ -1781,15 +1789,16 @@ para concorrência. O que ele não prova tem suíte própria contra PostgreSQL r
 
 ## 25 · CI
 
-`.github/workflows/ci.yml`, três tarefas:
+`.github/workflows/ci.yml`, quatro tarefas:
 
 | Tarefa | Banco | Prova |
 | --- | --- | --- |
 | `estatico` | nenhum | spec:audit, typecheck, lint, formatação, OpenAPI, marca, segredos |
 | `banco` | PostgreSQL 16 de serviço | a suíte com `AURORA_TEST_PG_URL` ligado |
 | `navegador` | PostgreSQL 16 de serviço | Playwright com a API sob papel **sem privilégio** |
+| `imagem` | PostgreSQL 16 em contêiner | a imagem do `Dockerfile` gerada e de pé: migrations, API, workers e portão web (`tools/imagem/testar.mjs`) |
 
-A `estatico` é separada de propósito: termina em segundos. **Todos os três
+A `estatico` é separada de propósito: termina em segundos. **Todas
 precisam passar** antes de merge. **O CI não publica nada** — não há passo de
 deploy; a demo é publicada pela integração Cloudflare Pages ↔ GitHub (§27-A),
 e o `e2e/demo` não roda no CI.

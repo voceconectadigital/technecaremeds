@@ -131,9 +131,15 @@ export class ContextResolver {
     return rows[0]!;
   }
 
+  /**
+   * A origem gravada na trilha de auditoria. O cabeçalho é escrito por quem chama,
+   * então só vale para dizer qual TELA é: `job` e `import` são do servidor, e
+   * aceitá-los deixava uma pessoa assinar a própria ação como rotina automática
+   * (IT-SEC-15).
+   */
   private sourceOf(req: IncomingRequest): RequestSource {
     const declared = (req.header('x-aurora-source') ?? '').toLowerCase();
-    const known: RequestSource[] = ['web', 'portal', 'pwa', 'api', 'job', 'import'];
+    const known: RequestSource[] = ['web', 'portal', 'pwa', 'api'];
     return (known as string[]).includes(declared) ? (declared as RequestSource) : 'api';
   }
 }
